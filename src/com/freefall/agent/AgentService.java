@@ -943,7 +943,7 @@ public class AgentService extends AccessibilityService {
             if (r != null && target.equals(String.valueOf(r.getPackageName()))) { up = true; break; }
         }
         if (up) {
-            waitForIdle(200, 400, 2500);
+            waitForIdle(180, 260, 1100);
             return "Открыто «" + best.loadLabel(pm) + "」";
         }
         return "已尝试打开「" + best.loadLabel(pm) + "» (如果下一步屏幕没变，可能被系统拦截，可改用回到桌面再点图标）";
