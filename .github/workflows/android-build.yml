@@ -1,4 +1,4 @@
-name: Build Freefall Android
+name: Build FreeFall Android
 
 on:
   workflow_dispatch:
@@ -9,29 +9,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
-      - name: Checkout repository
+      - name: Checkout this repository
         uses: actions/checkout@v4
 
-      - name: Extract Android project
-        run: |
-          unzip -q Freefall-Android-source.zip -d .
-          test -f Freefall-Android/settings.gradle.kts
-          mkdir -p Freefall-Android/app/src/main/java/run/freefall/android
-          mkdir -p Freefall-Android/app/src/main/res/xml
-          mkdir -p Freefall-Android/app/src/main/res/values
-
-      - name: Place source files
-        run: |
-          cp MainActivity.kt Freefall-Android/app/src/main/java/run/freefall/android/MainActivity.kt
-          cp FreefallAccessibilityService.kt Freefall-Android/app/src/main/java/run/freefall/android/FreefallAccessibilityService.kt
-          cp AndroidManifest.xml Freefall-Android/app/src/main/AndroidManifest.xml
-          cp accessibility_service_config.xml Freefall-Android/app/src/main/res/xml/accessibility_service_config.xml
-          cp strings.xml Freefall-Android/app/src/main/res/values/strings.xml
-          cp styles.xml Freefall-Android/app/src/main/res/values/styles.xml
-          cp build.gradle.kts Freefall-Android/app/build.gradle.kts
-          cp settings.gradle.kts Freefall-Android/settings.gradle.kts
+      - name: Checkout real FreeFall Android source
+        uses: actions/checkout@v4
+        with:
+          repository: pacmen666/Freefall-Android
+          ref: main
+          path: FreeFall-source
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -39,44 +28,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
-        with:
-          accept-android-sdk-licenses: true
-          packages: 'platform-tools'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Fix JVM compatibility
-        working-directory: Freefall-Android
+      - name: Install Android build tools
         run: |
-          cat > fix-jvm.gradle <<'EOF'
-          allprojects {
-              afterEvaluate {
-                  def android = extensions.findByName("android")
-                  if (android != null) {
-                      android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
-                      android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
-                  }
-              }
-          }
-          EOF
+          sudo apt-get update
+          sudo apt-get install -y \
+            aapt \
+            android-framework-res \
+            android-sdk-platform-23 \
+            dalvik-exchange \
+            apksigner \
+            zipalign \
+            default-jdk
 
-      - name: Verify source files
+      - name: Download speech models
+        working-directory: FreeFall-source
         run: |
-          test -f Freefall-Android/app/src/main/AndroidManifest.xml
-          test -f Freefall-Android/app/src/main/java/run/freefall/android/MainActivity.kt
-          test -f Freefall-Android/app/src/main/java/run/freefall/android/FreefallAccessibilityService.kt
+          chmod +x build.sh scripts/fetch_speech_assets.sh
+          ./scripts/fetch_speech_assets.sh
 
       - name: Build APK
-        working-directory: Freefall-Android
-        run: gradle -I fix-jvm.gradle assembleDebug
+        working-directory: FreeFall-source
+        env:
+          VER: '0.3.0'
+          VC: '3'
+        run: ./build.sh
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Freefall-Android-APK
-          path: Freefall-Android/app/build/outputs/apk/debug/app-debug.apk
+          name: FreeFall-Android-APK
+          path: FreeFall-source/build/Freefall.apk
+          if-no-files-found: error
+          retention-days: 7
