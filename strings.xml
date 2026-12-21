@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Freefall Android</string>
+    <string name="accessibility_description">Freefall uses Android Accessibility only after you enable it, to inspect visible interface elements and perform actions you request.</string>
+</resources>
