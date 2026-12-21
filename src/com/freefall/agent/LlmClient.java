@@ -35,10 +35,11 @@ public class LlmClient {
         con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
         con.setRequestProperty("Accept", "application/json");
         String key = Prefs.apiKey(c).trim();
-        if (key.length() > 0) {
-            con.setRequestProperty("Authorization", "Bearer " + key);
-            if (url.contains("anthropic.com")) con.setRequestProperty("x-api-key", key);
-        }
+        if (key.length() == 0) throw new IOException("Не указан API Key. Вставьте ключ выбранного ИИ-сервиса в настройках.");
+        con.setRequestProperty("Authorization", "Bearer " + key);
+        // Google Gemini accepts its API key through x-goog-api-key as well.
+        if (url.contains("generativelanguage.googleapis.com")) con.setRequestProperty("x-goog-api-key", key);
+        if (url.contains("anthropic.com")) con.setRequestProperty("x-api-key", key);
         if (url.contains("openrouter.ai")) con.setRequestProperty("X-Title", "Freefall");
         con.setFixedLengthStreamingMode(payload.length);
 
