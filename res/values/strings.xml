@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FreeFall</string>
+    <string name="acc_label">Помощник FreeFall</string>
+    <string name="acc_desc">После включения FreeFall сможет читать содержимое экрана, делать снимки и выполнять ваши команды: нажимать, прокручивать, вводить текст и открывать приложения. Агент действует по вашему запросу. Остановить выполнение можно в любой момент.</string>
+    <string name="talk_label">Голосовая команда FreeFall</string>
+    <string name="talk_short">Говорить</string>
+    <string name="talk_long">Сказать команду FreeFall</string>
+</resources>
