@@ -735,8 +735,10 @@ public class Agent implements Runnable {
         if (sc.b64 == null) {
             u.append(Prefs.sendShot(ctx) ? "本轮没有截图：" + sc.shotNote + "\n" : "本轮不发送截图，请只依据元素列表操作。\n");
         }
+        String taskTips = AppTips.forTask(task);
+        if (taskTips.length() > 0) u.append("\n【Навыки для этой задачи】\n").append(taskTips).append('\n');
         String tips = AppTips.forPackage(sc.pkg);
-        if (tips.length() > 0) u.append("\n【这个应用的操作经验】\n").append(tips).append('\n');
+        if (tips.length() > 0) u.append("\n【Опыт для текущего приложения】\n").append(tips).append('\n');
         String userTips = Prefs.userTips(ctx);
         if (userTips.length() > 0) u.append("\n【用户提供的经验】\n").append(userTips).append('\n');
         u.append("\n【屏幕元素】\n").append(sc.elements).append('\n');
