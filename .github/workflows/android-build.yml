@@ -19,6 +19,7 @@ jobs:
         run: |
           unzip -q Freefall-Android-source.zip -d .
           test -f Freefall-Android/settings.gradle.kts
+          test -f Freefall-Android/app/build.gradle.kts
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -37,20 +38,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Fix Java compatibility
+      - name: Fix JVM compatibility
+        working-directory: Freefall-Android
         run: |
-          cat > /tmp/force-jvm.gradle <<'EOF'
+          cat > fix-jvm.gradle <<'EOF'
           allprojects {
-              tasks.withType(JavaCompile).configureEach {
-                  sourceCompatibility = '17'
-                  targetCompatibility = '17'
+              afterEvaluate {
+                  def android = extensions.findByName("android")
+                  if (android != null) {
+                      android.compileOptions.sourceCompatibility = JavaVersion.VERSION_17
+                      android.compileOptions.targetCompatibility = JavaVersion.VERSION_17
+                  }
               }
           }
           EOF
 
       - name: Build APK
         working-directory: Freefall-Android
-        run: gradle -I /tmp/force-jvm.gradle assembleDebug
+        run: gradle -I fix-jvm.gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
