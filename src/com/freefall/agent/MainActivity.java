@@ -120,8 +120,8 @@ public class MainActivity extends Activity implements Bus.Listener {
                     return;
                 }
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("Freefall 运行记录", log));
-                Toast.makeText(MainActivity.this, "Журнал скопирован（" + log.length() + " 字），可以直接粘贴发出去", Toast.LENGTH_LONG).show();
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("Журнал FreeFall", log));
+                Toast.makeText(MainActivity.this, "Журнал скопирован（" + log.length() + " символов). Его можно вставить в сообщение", Toast.LENGTH_LONG).show();
             }
         }));
         chips.addView(chip("Очистить диалог", new Runnable() {
@@ -132,7 +132,7 @@ public class MainActivity extends Activity implements Bus.Listener {
                 addWelcome();
             }
         }));
-        String[] examples = {"打开Настройки，把屏幕亮度调到最大", "打开哔哩哔哩，搜索“AI 教程”", "打开相机", "看看通知栏有什么"};
+        String[] examples = {"Открой настройки и установи максимальную яркость экрана", "Открой приложение с видео и найди обучающий ролик про ИИ", "打开相机", "Покажи уведомления"};
         for (final String ex : examples) {
             chips.addView(chip(ex, new Runnable() {
                 @Override
@@ -218,11 +218,11 @@ public class MainActivity extends Activity implements Bus.Listener {
     protected void onResume() {
         super.onResume();
         Bus.add(this);
-        if (KeepAlive.tryReenable(this)) Bus.post(Bus.INFO, "检测到手机控制被系统关闭，已自动重新开启");
+        if (KeepAlive.tryReenable(this)) Bus.post(Bus.INFO, "Система отключила управление телефоном. Оно было включено повторно.");
         loadBalance(false);
         if (Prefs.wakeEnabled(this) && !WakeService.isRunning() && Voice.hasMicPermission(this)) WakeService.start(this);
         String crash = KeepAlive.takeLastCrash(this);
-        if (crash != null) Bus.post(Bus.ERROR, "上次运行时 Freefall 崩溃了（这会导致手机控制被系统关掉）。把下面这段发给开发者可以帮助修复：\n\n" + Ui.cut2(crash, 1200));
+        if (crash != null) Bus.post(Bus.ERROR, "Во время прошлого запуска FreeFall произошёл сбой. Отправьте этот журнал разработчику:\n\n" + Ui.cut2(crash, 1200));
         refresh();
     }
 
@@ -259,7 +259,7 @@ public class MainActivity extends Activity implements Bus.Listener {
         updateStatus();
         if (wakeChip != null) {
             boolean on = WakeService.isRunning();
-            wakeChip.setText(on ? "🎤 语音唤醒：开" : "Голосовое пробуждение: выкл.");
+            wakeChip.setText(on ? "🎤 Голосовое пробуждение: выкл." : "Голосовое пробуждение: выкл.");
             wakeChip.setTextColor(on ? Ui.GREEN : Ui.TEXT);
             wakeChip.setBackground(Ui.roundStroke(Ui.BG, on ? Ui.GREEN : Ui.LINE, dp(1), dp(16)));
         }
@@ -273,8 +273,8 @@ public class MainActivity extends Activity implements Bus.Listener {
         boolean running = AgentService.instance != null;
         boolean enabled = Prefs.accessibilityOn(this);
         boolean cfg = Prefs.configured(this);
-        String s = (running ? "● Управление телефоном включено" : enabled ? "◐ 手机控制正在连接" : "○ 手机控制未开启") + "  ·  "
-                + (cfg ? "模型 " + Ui.cut(Prefs.model(this), 22) : "ИИ не выбран");
+        String s = (running ? "● Управление телефоном включено" : enabled ? "◐ Подключение управления телефоном" : "○ Управление телефоном выключено") + "  ·  "
+                + (cfg ? "Модель " + Ui.cut(Prefs.model(this), 22) : "ИИ не выбран");
         if (Agent.running()) s = "● Выполняю задачу…";
         statusTv.setText(s);
         statusTv.setTextColor(Agent.running() ? Ui.ACCENT : (running && cfg ? Ui.GREEN : Ui.AMBER));
@@ -283,9 +283,9 @@ public class MainActivity extends Activity implements Bus.Listener {
         SharedPrefsFlag flag = new SharedPrefsFlag();
         if (running) flag.markEverOn();
         if (!running && enabled) {
-            banner.addView(card("手机控制的开关是开着的，但服务没有运行",
-                    "通常是 Freefall 被系统清理掉了。到无障碍Настройки里把开关关掉再重新打开即可。\n为了不再发生，请按「Не отключать в фоне」里的步骤Настройки一次。",
-                    "去重新开启", new Runnable() {
+            banner.addView(card("Управление телефоном включено в настройках, но служба не запущена",
+                    "Возможно, система остановила FreeFall. Открой настройки специальных возможностей, выключи службу и включи её снова. Затем выполни рекомендации в разделе «Не отключать в фоне».",
+                    "Включить снова", new Runnable() {
                         @Override
                         public void run() {
                             KeepAlive.openAccessibility(MainActivity.this);
@@ -298,17 +298,17 @@ public class MainActivity extends Activity implements Bus.Listener {
                     }));
         } else if (!running) {
             boolean wasOn = flag.everOn();
-            banner.addView(card(wasOn ? "手机控制被系统关掉了" : "第一步：开启手机控制",
+            banner.addView(card(wasOn ? "Система отключила управление телефоном" : "Шаг 1. Включи управление телефоном",
                     (wasOn
-                            ? "小米/红米的省电和清理功能会把无障碍服务关掉。重新开启后，请务必按「Не отключать в фоне」Настройки一次。"
-                            : "Freefall 通过系统的「无障碍」服务看屏幕、点击和输入。\n点下面按钮 → 找到「已下载的应用 / 已安装的服务」里的「Freefall 手机智能体」→ 打开。\n\n"
-                            + "如果提示「受限Настройки」或开关是灰色：先点「应用信息」，在右上角 ⋮ 菜单里选「允许受限Настройки」，再回来开启。"),
-                    "去开启", new Runnable() {
+                            ? "На Xiaomi/Redmi энергосбережение может останавливать службу. После включения настрой ограничения фоновой работы."
+                            : "FreeFall использует службу специальных возможностей Android для чтения экрана, нажатий и ввода. Нажми кнопку ниже, найди «FreeFall» в установленных службах и включи её.\n\n"
+                            + "Если переключатель недоступен, открой сведения о приложении и разреши ограниченные настройки, затем вернись сюда."),
+                    "Открыть настройки", new Runnable() {
                         @Override
                         public void run() {
                             KeepAlive.openAccessibility(MainActivity.this);
                         }
-                    }, wasOn ? "Не отключать в фоне" : "应用信息", new Runnable() {
+                    }, wasOn ? "Не отключать в фоне" : "О приложении", new Runnable() {
                         @Override
                         public void run() {
                             if (flag2()) showKeepAlive();
@@ -318,9 +318,9 @@ public class MainActivity extends Activity implements Bus.Listener {
         }
         if (keepAliveShown) banner.addView(keepAliveCard());
         if (!cfg) {
-            banner.addView(card("第二步：选一个 AI",
-                    "还没选 AI 也没关系，可以先点下面的「Проверить управление」确认手机控制正常。选好后在Настройки里填入接口地址、API Key 和模型名。",
-                    "去Настройки", new Runnable() {
+            banner.addView(card("Шаг 2. Выбери ИИ",
+                    "Можно сначала проверить управление телефоном. Затем в настройках укажи адрес API, API Key и название модели.",
+                    "Открыть настройки", new Runnable() {
                         @Override
                         public void run() {
                             startActivity(new Intent(MainActivity.this, SettingsActivity.class));
@@ -359,35 +359,35 @@ public class MainActivity extends Activity implements Bus.Listener {
         c.setOrientation(LinearLayout.VERTICAL);
         c.setBackground(Ui.roundStroke(Ui.CARD, Ui.ACCENT, dp(1), dp(16)));
         c.setPadding(dp(16), dp(14), dp(16), dp(14));
-        c.addView(Ui.bold(this, "防止手机控制被自动关闭（Настройки一次即可）", 15, Ui.TEXT));
+        c.addView(Ui.bold(this, "Как не дать системе отключать FreeFall (настрой один раз)", 15, Ui.TEXT));
         TextView t = Ui.text(this,
-                "小米/红米会把后台应用清理掉，无障碍服务也会跟着被关闭。按顺序做：", 13, Ui.SUB);
+                "На Xiaomi/Redmi система может останавливать фоновые приложения. Выполни шаги по порядку:", 13, Ui.SUB);
         t.setPadding(0, dp(6), 0, dp(4));
         c.addView(t);
 
         boolean batt = KeepAlive.ignoringBattery(this);
-        c.addView(step("1. 允许后台运行" + (batt ? "  ✓ 已完成" : ""), "弹窗里选「允许」。", batt ? null : "去允许", new Runnable() {
+        c.addView(step("1. 允许后台运行" + (batt ? "  ✓ 已完成" : ""), "В появившемся окне выбери «Разрешить».", batt ? null : "去允许", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.requestIgnoreBattery(MainActivity.this);
             }
         }));
-        c.addView(step("2. 省电策略设为「无限制」", "在 Freefall 的省电策略页面选「无限制」。", "去Настройки", new Runnable() {
+        c.addView(step("2. 省电策略设为「无限制」", "В настройках энергосбережения выбери «Без ограничений».", "Открыть настройки", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.openMiuiBattery(MainActivity.this);
             }
         }));
-        c.addView(step("3. 打开「自启动」", "在自启动管理里找到 Freefall 并打开。", "去Настройки", new Runnable() {
+        c.addView(step("3. 打开「自启动」", "Найди FreeFall в разделе автозапуска и включи его.", "Открыть настройки", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.openAutostart(MainActivity.this);
             }
         }));
         c.addView(step("4. 在最近任务里锁定 Freefall",
-                "打开最近任务（屏幕底部上滑并停住），长按 Freefall 的卡片，点「锁定」图标。这样「一键清理」不会杀掉它。", null, null));
-        c.addView(step("5. 高级（可选，彻底解决）",
-                "如果以上都做了还是会被关：用电脑连接手机，开启 USB 调试，运行一次下面的命令。之后即使被系统关掉，打开 Freefall 就会自动重新开启。\n\n"
+                "Открой список последних приложений, удерживай карточку FreeFall и нажми значок замка, если он доступен.", null, null));
+        c.addView(step("5. Дополнительно (необязательно)",
+                "Если система продолжает отключать службу, не меняй системные параметры без необходимости. Сначала проверь ограничения батареи и автозапуск.\n\n"
                         + "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"
                         + (KeepAlive.canWriteSecure(this) ? "\n\n✓ 已授权" : ""), null, null));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
@@ -470,7 +470,7 @@ public class MainActivity extends Activity implements Bus.Listener {
 
     boolean balanceLoading;
 
-    /** Shows "余额 ¥xx · 累计 N tokens" under the title. Tap to refresh. */
+    /** Shows "Баланс ¥xx · 累计 N tokens" under the title. Tap to refresh. */
     void loadBalance(boolean force) {
         if (!Prefs.configured(this)) {
             balanceTv.setVisibility(View.GONE);
@@ -479,12 +479,12 @@ public class MainActivity extends Activity implements Bus.Listener {
         balanceTv.setVisibility(View.VISIBLE);
         final String total = Balance.totalSummary(this);
         if (!Balance.supported(this)) {
-            balanceTv.setText(total + "（这个平台不提供余额查询，请到官网控制台查看）");
+            balanceTv.setText(total + "(этот сервис не предоставляет проверку баланса; смотри его официальный кабинет)");
             return;
         }
         String cached = Balance.cached;
         boolean fresh = cached != null && System.currentTimeMillis() - Balance.cachedAt < 60000;
-        balanceTv.setText((cached != null ? cached : "余额 查询中…") + " · " + total + "  ↻");
+        balanceTv.setText((cached != null ? cached : "Баланс: проверка…") + " · " + total + "  ↻");
         if ((fresh && !force) || balanceLoading) return;
         balanceLoading = true;
         final android.content.Context app = getApplicationContext();
@@ -494,7 +494,7 @@ public class MainActivity extends Activity implements Bus.Listener {
                 String text;
                 try {
                     String b = Balance.fetch(app);
-                    text = (b != null ? "余额 " + b : "余额 未知") + " · " + total + "  ↻";
+                    text = (b != null ? "Баланс " + b : "Баланс неизвестен") + " · " + total + "  ↻";
                 } catch (Exception e) {
                     text = Ui.cut(e.getMessage(), 60) + " · " + total;
                 }
@@ -520,11 +520,11 @@ public class MainActivity extends Activity implements Bus.Listener {
 
     void addWelcome() {
         TextView t = Ui.text(this,
-                "你好，我是 Freefall。\n\n"
-              + "告诉我想在手机上做的事，我会看着屏幕一步步帮你操作，过程中你可以随时Дополнить指令，或者点顶部悬浮条上的「Остановить」。\n\n"
-              + "涉及付款、发消息、删除等操作前，我会先问你；密码和验证码需要你自己输入。\n\n"
-              + "🎤 语音：点下面的「语音唤醒」后，随时喊「高级搜索魔法」，听到“嘀”一声就可以说要做的事。也可以下拉控制中心添加「Freefall 说话」快捷开关，或者长按桌面图标选「说话」。\n\n"
-              + "小提示：如果我打不开其他应用，到「应用信息 → 其他权限」里允许「后台弹出界面」。",
+                "Привет! Я FreeFall.\n\n"
+              + "Напиши, что нужно сделать на телефоне. Я буду смотреть на экран и выполнять задачу по шагам. Ты можешь дополнить команду или остановить выполнение.\n\n"
+              + "Перед оплатой, отправкой и удалением я запрошу подтверждение. Пароли и коды вводи самостоятельно.\n\n"
+              + "🎤 Голосовой ввод: нажми кнопку микрофона и произнеси команду по-русски. Распознавание выполняет системная служба Android.\n\n"
+              + "小提示：如果我打不开其他应用，到「О приложении → 其他权限」里允许「后台弹出界面」。",
                 14, Ui.SUB);
         t.setPadding(dp(4), dp(10), dp(4), dp(10));
         list.addView(t);
@@ -620,11 +620,11 @@ public class MainActivity extends Activity implements Bus.Listener {
         Bus.post(Bus.USER, t);
         if (!Agent.running()) {
             if (!Prefs.configured(this)) {
-                Bus.post(Bus.ERROR, "还没选 AI 模型。点右上角「Настройки」填好接口地址、API Key 和模型名后再试。");
+                Bus.post(Bus.ERROR, "Сначала выбери модель ИИ в настройках и укажи адрес API, API Key и название модели.");
                 return;
             }
             if (AgentService.instance == null) {
-                Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「去开启」。");
+                Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「Открыть настройки」。");
                 return;
             }
         }
@@ -635,12 +635,12 @@ public class MainActivity extends Activity implements Bus.Listener {
     void testControl() {
         final AgentService s = AgentService.instance;
         if (s == null) {
-            Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「去开启」。");
+            Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「Открыть настройки」。");
             return;
         }
         if (testing || Agent.running()) return;
         testing = true;
-        Bus.post(Bus.INFO, "正在截图并读取屏幕…");
+        Bus.post(Bus.INFO, "Делаю снимок и читаю экран…");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -648,14 +648,14 @@ public class MainActivity extends Activity implements Bus.Listener {
                     AgentService.Screen sc = s.observe(true);
                     String[] lines = sc.elements.split("\n");
                     StringBuilder sb = new StringBuilder();
-                    sb.append(sc.shot != null ? "✓ 截图正常（" + sc.sw + "×" + sc.sh + "）" : "✗ " + sc.shotNote).append('\n');
-                    sb.append("✓ 识别到 ").append(sc.els.size()).append(" 个界面元素，前台：").append(sc.appLabel).append("\n\n");
+                    sb.append(sc.shot != null ? "✓ Снимок экрана получен (" + sc.sw + "×" + sc.sh + "）" : "✗ " + sc.shotNote).append('\n');
+                    sb.append("✓ Найдено элементов интерфейса: ").append(sc.els.size()).append("; открыто приложение: ").append(sc.appLabel).append("\n\n");
                     for (int i = 0; i < Math.min(10, lines.length); i++) sb.append(lines[i]).append('\n');
                     if (lines.length > 10) sb.append("……");
                     Bus.post(Bus.IMAGE, sb.toString().trim(), sc.shot);
-                    Bus.post(Bus.INFO, "手机控制正常。选好 AI 后就能下达任务了。");
+                    Bus.post(Bus.INFO, "Управление телефоном работает. Выбери ИИ, чтобы начать.");
                 } catch (Throwable t) {
-                    Bus.post(Bus.ERROR, "测试失败：" + t);
+                    Bus.post(Bus.ERROR, "Проверка не удалась:" + t);
                 } finally {
                     testing = false;
                 }
@@ -668,44 +668,14 @@ public class MainActivity extends Activity implements Bus.Listener {
 
     void voice() {
         if (listening) return;
-        if (!Voice.hasMicPermission(this)) {
-            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, REQ_MIC_TALK);
-            return;
-        }
         listening = true;
-        micBtn.setBackground(Ui.round(Ui.RED, dp(20)));
-        input.setHint("请说…");
-        Voice.listenOnce(getApplicationContext(), new Voice.Progress() {
-            @Override
-            public void status(final String st) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        input.setHint(st);
-                    }
-                });
-            }
-        }, new Voice.Result() {
-            @Override
-            public void done(final String text, final String error) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        listening = false;
-                        micBtn.setBackground(Ui.round(Ui.CARD2, dp(20)));
-                        input.setHint("Что нужно сделать на телефоне?");
-                        if (error != null) {
-                            Toast.makeText(MainActivity.this, error, Toast.LENGTH_LONG).show();
-                        } else if (text.length() == 0) {
-                            Toast.makeText(MainActivity.this, "没听清，再点一下话筒说一次", Toast.LENGTH_SHORT).show();
-                        } else {
-                            input.setText(text);
-                            send();
-                        }
-                    }
-                });
-            }
-        });
+        try {
+            startActivity(new Intent(this, ListenActivity.class));
+        } catch (Throwable t) {
+            Toast.makeText(this, "Не удалось открыть голосовой ввод: " + t.getMessage(), Toast.LENGTH_LONG).show();
+        } finally {
+            listening = false;
+        }
     }
 
     static final int REQ_MIC_TALK = 8, REQ_MIC_WAKE = 9;
@@ -722,7 +692,7 @@ public class MainActivity extends Activity implements Bus.Listener {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
         if (!Voice.hasMicPermission(this)) {
-            Toast.makeText(this, "没有麦克风权限，无法使用语音", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Нет разрешения на использование микрофона", Toast.LENGTH_LONG).show();
             return;
         }
         if (req == REQ_MIC_WAKE) toggleWake();
