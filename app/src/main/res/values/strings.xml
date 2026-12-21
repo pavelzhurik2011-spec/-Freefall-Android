@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Фрифолл</string>
+    <string name="accessibility_service_name">Фрифолл — управление экраном</string>
+    <string name="accessibility_description">Фрифолл использует специальные возможности Android только после вашего включения, чтобы читать видимые элементы интерфейса и выполнять запрошенные вами действия.</string>
+</resources>
