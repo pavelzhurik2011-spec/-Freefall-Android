@@ -132,7 +132,7 @@ public class MainActivity extends Activity implements Bus.Listener {
                 addWelcome();
             }
         }));
-        String[] examples = {"Открой настройки и установи максимальную яркость экрана", "Открой приложение с видео и найди обучающий ролик про ИИ", "打开相机", "Покажи уведомления"};
+        String[] examples = {"Открой настройки и установи максимальную яркость экрана", "Открой приложение с видео и найди обучающий ролик про ИИ", "Открой камеру", "Покажи уведомления"};
         for (final String ex : examples) {
             chips.addView(chip(ex, new Runnable() {
                 @Override
@@ -366,30 +366,30 @@ public class MainActivity extends Activity implements Bus.Listener {
         c.addView(t);
 
         boolean batt = KeepAlive.ignoringBattery(this);
-        c.addView(step("1. 允许后台运行" + (batt ? "  ✓ 已完成" : ""), "В появившемся окне выбери «Разрешить».", batt ? null : "去允许", new Runnable() {
+        c.addView(step("1. Разрешить работу в фоне" + (batt ? "  ✓ Готово" : ""), "В появившемся окне выбери «Разрешить».", batt ? null : "Разрешить", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.requestIgnoreBattery(MainActivity.this);
             }
         }));
-        c.addView(step("2. 省电策略设为「无限制」", "В настройках энергосбережения выбери «Без ограничений».", "Открыть настройки", new Runnable() {
+        c.addView(step("2. Установить режим энергосбережения «Без ограничений»", "В настройках энергосбережения выбери «Без ограничений».", "Открыть настройки", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.openMiuiBattery(MainActivity.this);
             }
         }));
-        c.addView(step("3. 打开「自启动」", "Найди FreeFall в разделе автозапуска и включи его.", "Открыть настройки", new Runnable() {
+        c.addView(step("3. Включить автозапуск", "Найди FreeFall в разделе автозапуска и включи его.", "Открыть настройки", new Runnable() {
             @Override
             public void run() {
                 KeepAlive.openAutostart(MainActivity.this);
             }
         }));
-        c.addView(step("4. 在最近任务里锁定 Freefall",
+        c.addView(step("4. Закрепить FreeFall в списке последних приложений",
                 "Открой список последних приложений, удерживай карточку FreeFall и нажми значок замка, если он доступен.", null, null));
         c.addView(step("5. Дополнительно (необязательно)",
                 "Если система продолжает отключать службу, не меняй системные параметры без необходимости. Сначала проверь ограничения батареи и автозапуск.\n\n"
                         + "adb shell pm grant " + getPackageName() + " android.permission.WRITE_SECURE_SETTINGS"
-                        + (KeepAlive.canWriteSecure(this) ? "\n\n✓ 已授权" : ""), null, null));
+                        + (KeepAlive.canWriteSecure(this) ? "\n\n✓ Разрешено" : ""), null, null));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(10);
         c.setLayoutParams(lp);
@@ -524,7 +524,7 @@ public class MainActivity extends Activity implements Bus.Listener {
               + "Напиши, что нужно сделать на телефоне. Я буду смотреть на экран и выполнять задачу по шагам. Ты можешь дополнить команду или остановить выполнение.\n\n"
               + "Перед оплатой, отправкой и удалением я запрошу подтверждение. Пароли и коды вводи самостоятельно.\n\n"
               + "🎤 Голосовой ввод: нажми кнопку микрофона и произнеси команду по-русски. Распознавание выполняет системная служба Android.\n\n"
-              + "小提示：如果我打不开其他应用，到「О приложении → 其他权限」里允许「后台弹出界面」。",
+              + "Подсказка: если FreeFall не может открывать другие приложения, разрешите «Всплывающие окна в фоне» в разделе «О приложении → Другие разрешения».",
                 14, Ui.SUB);
         t.setPadding(dp(4), dp(10), dp(4), dp(10));
         list.addView(t);
@@ -624,7 +624,7 @@ public class MainActivity extends Activity implements Bus.Listener {
                 return;
             }
             if (AgentService.instance == null) {
-                Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「Открыть настройки」。");
+                Bus.post(Bus.ERROR, "Управление телефоном (спец. возможности) ещё не включено. Нажмите «Открыть настройки» выше.");
                 return;
             }
         }
