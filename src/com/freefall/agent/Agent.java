@@ -19,10 +19,10 @@ public class Agent implements Runnable {
     static volatile Agent current;
     static volatile Agent lastIncomplete;
 
-    static final int MAX_BATCH = 5;
+    static final int MAX_BATCH = 3;
 
     static final String SYSTEM_PROMPT =
-            "Ты — FreeFall, ИИ-помощник на Android. Всегда общайся с пользователем на русском языке. Ты видишь экран телефона и можешь нажимать, прокручивать, вводить текст и открывать приложения. Выполняй только запрошенную задачу.\n"
+            "Ты — FreeFall, ИИ-помощник на Android. Всегда общайся с пользователем на русском языке. Ты видишь экран телефона и можешь нажимать, прокручивать, вводить текст и открывать приложения. Выполняй только запрошенную задачу. Отвечай естественно, кратко и живым русским языком, без канцелярита.\n"
           + "В каждом цикле ты получаешь задачу пользователя, историю действий, текущее приложение, список элементов экрана (номер, тип, текст, координаты центра и состояние), а иногда снимок экрана. Координаты относятся к пикселям снимка экрана.\n"
           + "\n"
           + "Каждый ответ должен быть ровно одним JSON-объектом, без Markdown и пояснений вне JSON. Формат один из двух:\n"
@@ -93,7 +93,7 @@ public class Agent implements Runnable {
 
     // run log (for "复制运行记录")
     final StringBuilder runLog = new StringBuilder();
-    String outcome = "未完成";
+    String outcome = "Не завершено";
 
     // route memory
     final JSONArray route = new JSONArray();
@@ -208,24 +208,24 @@ public class Agent implements Runnable {
         AgentService s = AgentService.instance;
         try {
             if (s == null) {
-                Bus.post(Bus.ERROR, "无障碍服务没有开启，无法操作手机。请在首页点「去开启」。");
+                Bus.post(Bus.ERROR, "Не включены специальные возможности. Включите их на главном экране.");
                 return;
             }
             loop();
         } catch (Throwable t) {
-            Bus.post(Bus.ERROR, "出错了：" + t);
+            Bus.post(Bus.ERROR, "Ошибка: " + t);
         } finally {
             saveRunLog();
             current = null;
             AgentService sv = AgentService.instance;
             if (sv != null) sv.hideOverlayLater(stopped ? 800 : 3500);
-            if (stopped) Bus.post(Bus.INFO, "已停止");
+            if (stopped) Bus.post(Bus.INFO, "Остановлено");
             String use = Balance.taskSummary();
-            if (use.length() > 0) Bus.post(Bus.INFO, "本次任务用量：" + use);
+            if (use.length() > 0) Bus.post(Bus.INFO, "Расход за задачу: " + use);
             if (Balance.supported(ctx)) {
                 try {
                     String b = Balance.fetch(ctx);
-                    if (b != null) Bus.post(Bus.INFO, "API 余额：" + b);
+                    if (b != null) Bus.post(Bus.INFO, "Баланс API: " + b);
                 } catch (Exception ignored) {
                 }
             }
@@ -240,7 +240,7 @@ public class Agent implements Runnable {
         boolean wantShot = Prefs.sendShot(ctx);
         int badFormat = 0, apiFailures = 0, aiCalls = 0;
         String lastFingerprint = null;
-        AgentService.instance.overlayStatus("开始：" + Ui.cut(task, 24));
+        AgentService.instance.overlayStatus("Начало: " + Ui.cut(task, 24));
 
         int step = 1;
 
@@ -253,8 +253,8 @@ public class Agent implements Runnable {
         // ---- 2. AI loop
         while (step <= max && !stopped && !finished) {
             AgentService s = AgentService.instance;
-            if (s == null) throw new Exception("无障碍服务被关闭了");
-            s.overlayStatus("第 " + step + " 步 · 查看屏幕");
+            if (s == null) throw new Exception("Служба специальных возможностей отключена");
+            s.overlayStatus("Шаг " + step + " · просмотр экрана");
             AgentService.Screen sc = s.observe(wantShot);
             if (stopped) break;
             if (handleVerification(s, sc, step)) {
@@ -268,7 +268,7 @@ public class Agent implements Runnable {
             }
             lastFingerprint = fp;
 
-            s.overlayStatus("第 " + step + " 步 · 思考中…");
+            s.overlayStatus("Шаг " + step + " · анализ…");
             String raw;
             try {
                 raw = LlmClient.chat(ctx, buildMessages(sc, step, max));
@@ -283,7 +283,7 @@ public class Agent implements Runnable {
                     AgentService.sleep(3000L * apiFailures);
                     continue;
                 }
-                Bus.post(Bus.ERROR, "调用 AI 失败：" + e.getMessage()
+                Bus.post(Bus.ERROR, "Ошибка запроса к ИИ: " + e.getMessage()
                         + (e.getMessage() != null && e.getMessage().contains("image") ? "\n（这个模型可能不支持图片，可在设置里关闭“发送截图”）" : ""));
                 s.overlayStatus("AI 调用失败");
                 routeOk = false;
@@ -295,9 +295,9 @@ public class Agent implements Runnable {
             ArrayList<JSONObject> acts = actionsOf(obj);
             if (acts.isEmpty()) {
                 badFormat++;
-                history.add("第" + step + "步：你的输出不是合法的 JSON 动作，已忽略。只能输出一个 JSON 对象。");
+                history.add("Шаг " + step + ": ИИ вернул неверный формат действий; ответ пропущен.");
                 if (badFormat >= 3) {
-                    Bus.post(Bus.ERROR, "AI 连续 3 次没有按格式回复。它最后说的是：\n" + Ui.cut(raw, 400));
+                    Bus.post(Bus.ERROR, "ИИ трижды вернул неверный формат. Последний ответ:\n" + Ui.cut(raw, 400));
                     return;
                 }
                 step++;
@@ -344,7 +344,7 @@ public class Agent implements Runnable {
                 }
                 if (a.has("label") && !resolveLabel(s, a, sc)) {
                     history.add("第" + step + "步：在当前屏幕上找不到「" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
-                    Bus.post(Bus.INFO, "找不到「" + Ui.cut(a.optString("label"), 20) + "」，重新看屏幕");
+                    Bus.post(Bus.INFO, "Не найдено «" + Ui.cut(a.optString("label"), 20) + "», повторно анализирую экран");
                     break;
                 }
                 if (a.has("label")) sc = s.lastScreen(sc);
@@ -367,12 +367,12 @@ public class Agent implements Runnable {
         } else if (!stopped) {
             Bus.post(Bus.INFO, "已用完 " + max + " 步，正在让 AI 汇报进度…");
             String report = finalReport();
-            outcome = "步数用完：" + report;
+            outcome = "Лимит шагов исчерпан: " + report;
             Bus.post(Bus.ANSWER, report + "\n\n（步数用完了。回复「继续」可以接着做；也可以在设置里调大步数上限）");
             AgentService sv = AgentService.instance;
             if (sv != null) {
                 sv.speak(report);
-                sv.overlayStatus("步数用完：" + Ui.cut(report, 30));
+                sv.overlayStatus("Лимит шагов исчерпан: " + Ui.cut(report, 30));
             }
             lastIncomplete = this;
         }
@@ -487,7 +487,7 @@ public class Agent implements Runnable {
         // --- execute
         String desc = describe(a, sc);
         Bus.post(Bus.ACTION, desc);
-        s.overlayStatus("第 " + step + " 步 · " + desc);
+        s.overlayStatus("Шаг " + step + " · " + desc);
         s.drainFeedback();
         HashSet<String> before = tapLike ? s.visibleTexts() : null;
         JSONObject routeEntry = routeEntryFor(a, sc, elLabel);
