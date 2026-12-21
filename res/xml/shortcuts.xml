@@ -3,7 +3,7 @@
     <shortcut
         android:shortcutId="talk"
         android:enabled="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_mic"
         android:shortcutShortLabel="@string/talk_short"
         android:shortcutLongLabel="@string/talk_long">
         <intent
