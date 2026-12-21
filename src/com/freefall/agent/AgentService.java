@@ -62,6 +62,8 @@ public class AgentService extends AccessibilityService {
                 public void onInit(int status) {
                     if (status == TextToSpeech.SUCCESS) {
                         tts.setLanguage(new Locale("ru", "RU"));
+                        tts.setSpeechRate(1.08f);
+                        tts.setPitch(1.0f);
                         ttsReady = true;
                     }
                 }
