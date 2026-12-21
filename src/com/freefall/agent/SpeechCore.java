@@ -31,7 +31,7 @@ import java.util.ArrayList;
  */
 public class SpeechCore {
     public static final int SR = 16000;
-    public static final String WAKE_WORD = "свободное падение";
+    public static final String WAKE_WORD = "高级搜索魔法";
     // pinyin tokens for the wake word; the second line also accepts a mumbled "高级"
     static final String WAKE_TOKENS_FULL = "g āo j í s ōu s uǒ m ó f ǎ";
     static final String WAKE_TOKENS_SHORT = "s ōu s uǒ m ó f ǎ";
