@@ -1,17 +1,24 @@
 package com.freefall.agent;
 
 import android.app.Activity;
-import android.graphics.Typeface;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
 import android.os.Bundle;
+import android.speech.RecognizerIntent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
-/** A small "speak now" sheet over whatever app is open. Used by the quick-settings tile and the home-screen shortcut. */
+import java.util.ArrayList;
+
+/** Russian push-to-talk using the Android speech recognition service. */
 public class ListenActivity extends Activity {
+    private static final int REQ_SPEECH = 41;
     TextView status, mic;
-    boolean listening, done;
+    boolean launched;
+    boolean done;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -22,10 +29,7 @@ public class ListenActivity extends Activity {
         outer.setGravity(Gravity.BOTTOM);
         outer.setBackgroundColor(0x66000000);
         outer.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                finish();
-            }
+            @Override public void onClick(View v) { finish(); }
         });
 
         LinearLayout card = new LinearLayout(this);
@@ -40,14 +44,10 @@ public class ListenActivity extends Activity {
         mic.setBackground(Ui.round(Ui.ACCENT, Ui.dp(this, 70)));
         card.addView(mic, new LinearLayout.LayoutParams(Ui.dp(this, 140), Ui.dp(this, 140)));
         mic.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (!listening) start();
-            }
+            @Override public void onClick(View v) { startRussianRecognition(); }
         });
 
-        status = Ui.text(this, "", 22, Ui.TEXT);
-        status.setTypeface(Typeface.DEFAULT_BOLD);
+        status = Ui.text(this, "Нажмите на микрофон и скажите команду", 18, Ui.TEXT);
         status.setGravity(Gravity.CENTER);
         status.setPadding(0, Ui.dp(this, 20), 0, 0);
         card.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -57,82 +57,69 @@ public class ListenActivity extends Activity {
         clp.bottomMargin = Ui.dp(this, 10);
         outer.addView(card, clp);
         setContentView(outer);
-        start();
+        startRussianRecognition();
     }
 
-    void set(final String s) {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                status.setText(s);
-            }
-        });
+    private void startRussianRecognition() {
+        if (launched || done) return;
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU");
+        intent.putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, true);
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите команду для FreeFall");
+        intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        try {
+            launched = true;
+            status.setText("Слушаю по-русски…");
+            startActivityForResult(intent, REQ_SPEECH);
+        } catch (ActivityNotFoundException e) {
+            launched = false;
+            status.setText("На телефоне нет службы распознавания речи");
+            Toast.makeText(this, "Установите или включите системное распознавание речи Android", Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            launched = false;
+            status.setText("Не удалось запустить распознавание: " + t.getMessage());
+        }
     }
 
-    void start() {
-        if (!Voice.hasMicPermission(this)) {
-            set("需要麦克风权限");
-            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 5);
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_SPEECH) return;
+        launched = false;
+        if (resultCode != RESULT_OK || data == null) {
+            status.setText("Речь не распознана. Нажмите микрофон и попробуйте ещё раз.");
             return;
         }
-        listening = true;
-        set("请说…");
-        mic.setBackground(Ui.round(Ui.RED, Ui.dp(this, 70)));
-        Voice.listenOnce(getApplicationContext(), new Voice.Progress() {
-            @Override
-            public void status(String s) {
-                set(s);
-            }
-        }, new Voice.Result() {
-            @Override
-            public void done(final String text, final String error) {
-                runOnUiThread(new Runnable() {
-                    @Override
-                    public void run() {
-                        listening = false;
-                        mic.setBackground(Ui.round(Ui.ACCENT, Ui.dp(ListenActivity.this, 70)));
-                        if (error != null) {
-                            status.setText(error);
-                            return;
-                        }
-                        if (text.length() == 0) {
-                            status.setText("没听清，点话筒再说一次");
-                            return;
-                        }
-                        status.setText("收到：" + text);
-                        submit(text);
-                        status.postDelayed(new Runnable() {
-                            @Override
-                            public void run() {
-                                finish();
-                            }
-                        }, 900);
-                    }
-                });
-            }
-        });
+        ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        String text = results == null || results.isEmpty() ? "" : results.get(0).trim();
+        if (text.length() == 0) {
+            status.setText("Не удалось распознать речь. Попробуйте ещё раз.");
+            return;
+        }
+        status.setText("Команда: " + text);
+        submit(text);
+        status.postDelayed(new Runnable() {
+            @Override public void run() { finish(); }
+        }, 800);
     }
 
-    void submit(String text) {
+    private void submit(String text) {
         if (done) return;
         done = true;
         Bus.post(Bus.USER, "🎤 " + text);
         if (!Agent.running()) {
             if (!Prefs.configured(this)) {
-                Bus.post(Bus.ERROR, "还没选 AI 模型，听到的话没有执行：" + text);
+                Bus.post(Bus.ERROR, "Сначала выберите ИИ-модель в настройках.");
                 return;
             }
             if (AgentService.instance == null) {
-                Bus.post(Bus.ERROR, "手机控制（无障碍服务）没有开启，听到的话没有执行：" + text);
+                Bus.post(Bus.ERROR, "Сначала включите управление телефоном в настройках специальных возможностей Android.");
                 return;
             }
         }
         Agent.submit(getApplicationContext(), text);
-    }
-
-    @Override
-    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
-        if (Voice.hasMicPermission(this)) start();
-        else set("没有麦克风权限，无法语音输入");
     }
 }
