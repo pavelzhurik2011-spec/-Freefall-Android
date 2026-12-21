@@ -1,45 +1,33 @@
-name: Build Russian Freefall Android
-
+name: Build Russian FreeFall APK
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
+  actions: read
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
+      - name: Checkout project
         uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Prepare Kotlin sources
+      - name: Install Android build tools
         run: |
-          mkdir -p app/src/main/java/run/freefall/android
-          cp MainActivity.kt app/src/main/java/run/freefall/android/MainActivity.kt
-          cp FreefallAccessibilityService.kt app/src/main/java/run/freefall/android/FreefallAccessibilityService.kt
-
-      - name: Build Russian APK
-        run: gradle :app:assembleDebug
-
+          sudo apt-get update
+          sudo apt-get install -y aapt android-framework-res android-sdk-platform-23 dalvik-exchange apksigner zipalign default-jdk curl bzip2
+      - name: Download speech models and native libraries
+        run: ./scripts/fetch_speech_assets.sh
+      - name: Build APK
+        env:
+          VER: "0.3.1-ru"
+          VC: "31"
+        run: ./build.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Freefall-Russian-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: FreeFall-Russian-APK
+          path: build/Freefall.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
