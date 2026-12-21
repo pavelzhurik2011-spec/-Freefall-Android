@@ -11,7 +11,7 @@ public class Prefs {
             {"OpenAI", "https://api.openai.com/v1", "Укажите модель OpenAI с поддержкой изображений."},
             {"Anthropic Claude", "https://api.anthropic.com/v1", "Укажите идентификатор модели Claude и совместимый API-адрес."},
             {"Google Gemini (есть бесплатный лимит)", "https://generativelanguage.googleapis.com/v1beta/openai", "Бесплатный тариф Gemini API доступен при соблюдении лимитов аккаунта. Нужен ключ Google AI Studio; безлимитной бесплатной работы нет."},
-            {"Qwen · Alibaba Cloud", "https://dashscope.aliyuncs.com/compatible-mode/v1", "Выберите модель Qwen с поддержкой изображений."},
+            {"QwenCloud · Qwen4-Max (зрение + рассуждение)", "https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1", "Регион API-ключа должен быть Singapore. Модель qwen4-max понимает изображения и поддерживает сложные рассуждения. Бесплатная квота доступна только подходящим аккаунтам; после её исчерпания возможна оплата — не включайте платный режим."},
             {"Doubao · Volcano Engine", "https://ark.cn-beijing.volces.com/api/v3", "Укажите ID модели или точки доступа с поддержкой изображений."},
             {"Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "Выберите модель GLM с поддержкой изображений."},
             {"Kimi", "https://api.moonshot.cn/v1", "Выберите модель Kimi с поддержкой изображений. При необходимости отключите отправку снимков экрана."},
@@ -22,6 +22,7 @@ public class Prefs {
     /** Default model to fill in when the provider is picked (empty = user fills it). */
     public static String defaultModel(int provider) {
         if (PROVIDERS[provider][0].startsWith("Google Gemini")) return "gemini-2.5-flash";
+        if (PROVIDERS[provider][0].startsWith("QwenCloud")) return "qwen4-max";
         return "";
     }
 
