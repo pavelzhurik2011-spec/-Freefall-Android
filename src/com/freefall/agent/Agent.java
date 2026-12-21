@@ -39,6 +39,7 @@ public class Agent implements Runnable {
           + "Доступные действия:\n"
           + "- tap: {\"element\":номер} или {\"label\":\"точный текст\"} или {\"x\":число,\"y\":число}\n"
           + "- long_press: параметры как у tap\n"
+          + "- hold: {\\"x\\":число,\\"y\\":число,\\"ms\\":100–3000} — удерживать палец на месте, например для сбора ресурса\n"
           + "- set_value: {\"element\":номер ползунка,\"value\":число}\n"
           + "- type: {\"text\":\"текст\",\"element\":номер поля (необязательно),\"enter\":true или false}\n"
           + "- swipe: {\"x1\":число,\"y1\":число,\"x2\":число,\"y2\":число,\"ms\":350}\n"
@@ -241,7 +242,7 @@ public class Agent implements Runnable {
         Balance.resetTask();
         long t0 = System.currentTimeMillis();
         int max = Prefs.maxSteps(ctx);
-        boolean wantShot = Prefs.sendShot(ctx);
+        boolean wantShot = Prefs.sendShot(ctx) || AppTips.isGameTask(task);
         int badFormat = 0, apiFailures = 0, aiCalls = 0;
         String lastFingerprint = null;
         AgentService.instance.overlayStatus("Начало: " + Ui.cut(task, 24));
@@ -493,7 +494,8 @@ public class Agent implements Runnable {
         Bus.post(Bus.ACTION, desc);
         s.overlayStatus("Шаг " + step + " · " + desc);
         s.drainFeedback();
-        HashSet<String> before = tapLike ? s.visibleTexts() : null;
+        boolean visualOnly = sc.els.isEmpty();
+        HashSet<String> before = tapLike && !visualOnly ? s.visibleTexts() : null;
         JSONObject routeEntry = routeEntryFor(a, sc, elLabel);
         String result = s.execute(a, sc);
         if (commit) {
@@ -509,9 +511,15 @@ public class Agent implements Runnable {
             // and verifies canvas/game taps visually; accessibility text alone is not enough.
             s.waitForIdle(100, 160, 650);
             StringBuilder seen = new StringBuilder();
-            HashSet<String> after = s.visibleTexts();
-            changed = !after.equals(before);
-            after.removeAll(before);
+            if (visualOnly) {
+                // Canvas/OpenGL games expose no useful accessibility text. Advance to a fresh
+                // screenshot after a dispatched tap instead of treating it as a failed action.
+                changed = result.startsWith("Нажато");
+                if (changed) result += "；Экран без текстовых элементов — проверю результат по следующему снимку";
+            } else {
+                HashSet<String> after = s.visibleTexts();
+                changed = !after.equals(before);
+                after.removeAll(before);
             if (after.size() <= 4) {
                 for (String t : after) {
                     if (t.length() <= 30) {
@@ -538,13 +546,14 @@ public class Agent implements Runnable {
                 // trigger the action twice. The next turn must inspect a fresh screenshot.
                 result += "；⚠️ Изменение не подтверждено по тексту интерфейса; проверь свежий снимок экрана";
             }
-            if (seen.length() > 0) {
+            if (!visualOnly && seen.length() > 0) {
                 String sn = Ui.cut(seen.toString(), 120);
                 result += "；出现提示：「" + sn + "」";
                 if (sn.matches(SUCCESS_RE) && lastCommit != null) {
                     commitSucceeded = true;
                     result += " ✅ 说明「" + lastCommit + "」已经成功，不要再重复";
                     Bus.post(Bus.INFO, "检测到成功提示：" + Ui.cut(sn, 40));
+                }
                 }
             }
         } else if (!act.equals("wait") && !act.equals("open_app")) {
@@ -737,6 +746,7 @@ public class Agent implements Runnable {
         }
         String taskTips = AppTips.forTask(task);
         if (taskTips.length() > 0) u.append("\n【Навыки для этой задачи】\n").append(taskTips).append('\n');
+        if (AppTips.isGameTask(task)) u.append("\n【Игровой режим】\nИспользуй снимок экрана как главный источник истины: распознавай HUD, кнопки, панели, подсказки, счётчики ресурсов и изменения мира. В 3D/Canvas/OpenGL не полагайся на пустой список элементов. После каждого важного действия смотри новый снимок. Для динамического игрового процесса выполняй одно осмысленное действие за цикл; не используй старые координаты после изменения камеры или интерфейса.\n");
         String tips = AppTips.forPackage(sc.pkg);
         if (tips.length() > 0) u.append("\n【Опыт для текущего приложения】\n").append(tips).append('\n');
         String userTips = Prefs.userTips(ctx);
@@ -802,6 +812,7 @@ public class Agent implements Runnable {
             case "tap":
             case "click": return "点击 " + target;
             case "long_press": return "长按 " + target;
+            case "hold": return "Удерживать нажатие " + target + " (" + a.optLong("ms", 1000) + " мс)";
             case "set_value": return "把 " + target + " 设为 " + a.optString("value");
             case "type": return "输入「" + Ui.cut(a.optString("text"), 30) + "」" + (a.optBoolean("enter") ? " 并回车" : "");
             case "swipe": return "滑动";
