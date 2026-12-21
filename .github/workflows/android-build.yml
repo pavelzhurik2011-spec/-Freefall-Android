@@ -1,4 +1,3 @@
-
 name: Build Freefall Android
 
 on:
@@ -15,11 +14,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Extract project
+      - name: Extract Android project
         run: |
           unzip -q Freefall-Android-source.zip -d .
           test -f Freefall-Android/settings.gradle.kts
-          test -f Freefall-Android/app/build.gradle.kts
+          mkdir -p Freefall-Android/app/src/main/java/run/freefall/android
+          mkdir -p Freefall-Android/app/src/main/res/xml
+          mkdir -p Freefall-Android/app/src/main/res/values
+
+      - name: Place source files
+        run: |
+          cp MainActivity.kt Freefall-Android/app/src/main/java/run/freefall/android/MainActivity.kt
+          cp FreefallAccessibilityService.kt Freefall-Android/app/src/main/java/run/freefall/android/FreefallAccessibilityService.kt
+          cp AndroidManifest.xml Freefall-Android/app/src/main/AndroidManifest.xml
+          cp accessibility_service_config.xml Freefall-Android/app/src/main/res/xml/accessibility_service_config.xml
+          cp strings.xml Freefall-Android/app/src/main/res/values/strings.xml
+          cp styles.xml Freefall-Android/app/src/main/res/values/styles.xml
+          cp build.gradle.kts Freefall-Android/app/build.gradle.kts
+          cp settings.gradle.kts Freefall-Android/settings.gradle.kts
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -52,6 +64,12 @@ jobs:
               }
           }
           EOF
+
+      - name: Verify source files
+        run: |
+          test -f Freefall-Android/app/src/main/AndroidManifest.xml
+          test -f Freefall-Android/app/src/main/java/run/freefall/android/MainActivity.kt
+          test -f Freefall-Android/app/src/main/java/run/freefall/android/FreefallAccessibilityService.kt
 
       - name: Build APK
         working-directory: Freefall-Android
