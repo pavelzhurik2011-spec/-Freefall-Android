@@ -261,7 +261,7 @@ public class WakeService extends Service {
         Notification.Builder b = (Notification.Builder) Notification.Builder.class
                 .getConstructor(Context.class, String.class).newInstance(this, "wake");
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        b.setSmallIcon(R.mipmap.ic_launcher)
+        b.setSmallIcon(R.drawable.ic_mic)
                 .setContentTitle("Freefall 语音待命中")
                 .setContentText(text)
                 .setOngoing(true)
