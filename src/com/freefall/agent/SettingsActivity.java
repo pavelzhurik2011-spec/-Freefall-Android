@@ -39,12 +39,12 @@ public class SettingsActivity extends Activity {
         root.setPadding(dp(18), dp(16), dp(18), dp(40));
         sv.addView(root);
 
-        root.addView(Ui.bold(this, "设置", 22, Ui.TEXT));
-        TextView intro = Ui.text(this, "Freefall 支持所有兼容 OpenAI 接口的 AI。先选一家平台，再填 API Key 和模型名。模型需要能看图片（视觉/多模态），否则请关闭“发送截图”。", 13, Ui.SUB);
+        root.addView(Ui.bold(this, "Настройки", 22, Ui.TEXT));
+        TextView intro = Ui.text(this, "FreeFall поддерживает ИИ-сервисы с API, совместимым с OpenAI. Выберите сервис, укажите API Key и модель с поддержкой изображений.", 13, Ui.SUB);
         intro.setPadding(0, dp(6), 0, dp(14));
         root.addView(intro);
 
-        root.addView(label("AI 平台"));
+        root.addView(label("ИИ-платформа"));
         provider = new Spinner(this);
         String[] names = new String[Prefs.PROVIDERS.length];
         for (int i = 0; i < names.length; i++) names[i] = Prefs.PROVIDERS[i][0];
@@ -67,7 +67,7 @@ public class SettingsActivity extends Activity {
         note.setPadding(dp(2), dp(6), 0, dp(4));
         root.addView(note);
 
-        root.addView(label("接口地址 Base URL"));
+        root.addView(label("Адрес API (Base URL)"));
         baseUrl = field("https://…/v1", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         root.addView(baseUrl);
 
@@ -75,20 +75,20 @@ public class SettingsActivity extends Activity {
         apiKey = field("sk-…（本地模型可留空）", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         root.addView(apiKey);
 
-        root.addView(label("模型名"));
-        model = field("在平台文档里找一个支持图片输入的模型名", InputType.TYPE_CLASS_TEXT);
+        root.addView(label("Название модели"));
+        model = field("在平台文档里找一个支持图片输入的Название модели", InputType.TYPE_CLASS_TEXT);
         root.addView(model);
 
-        shot = toggle("发送截图给 AI（更准确，费用更高）");
+        shot = toggle("Отправлять снимки экрана ИИ (точнее, но может быть дороже)");
         root.addView(shot);
-        tts = toggle("语音播报 AI 的回复（开启语音唤醒时会自动播报）");
+        tts = toggle("Озвучивать ответы ИИ");
         root.addView(tts);
-        voiceAnswer = toggle("AI 提问时可以直接用语音回答（需要开启语音唤醒）");
+        voiceAnswer = toggle("Отвечать голосом на вопросы ИИ");
         root.addView(voiceAnswer);
-        root.addView(label("唤醒词「" + SpeechCore.WAKE_WORD + "」的灵敏度"));
+        root.addView(label("Фраза пробуждения «" + SpeechCore.WAKE_WORD + "»: чувствительность"));
         wakeSens = new Spinner(this);
         ArrayAdapter<String> wa = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item,
-                new String[]{"严格（不容易误唤醒）", "标准", "灵敏（喊一声就醒，可能偶尔误唤醒）"}) {
+                new String[]{"Низкая (меньше ложных срабатываний)", "Обычная", "Высокая (может срабатывать ошибочно)"}) {
             @Override
             public View getView(int position, View convertView, ViewGroup parent) {
                 TextView t = (TextView) super.getView(position, convertView, parent);
@@ -101,7 +101,7 @@ public class SettingsActivity extends Activity {
         wakeSens.setAdapter(wa);
         wakeSens.setBackground(Ui.round(Ui.CARD2, dp(12)));
         root.addView(wakeSens, new LinearLayout.LayoutParams(-1, dp(48)));
-        routes = toggle("记住成功的操作路线（同样的任务第二次会快很多、几乎不花 API 费用）");
+        routes = toggle("Запоминать успешные маршруты действий");
         root.addView(routes);
         clearRoutes = Ui.text(this, "", 13, Ui.ACCENT);
         clearRoutes.setPadding(dp(2), dp(10), 0, 0);
@@ -114,12 +114,12 @@ public class SettingsActivity extends Activity {
         });
         root.addView(clearRoutes);
 
-        root.addView(label("每个任务最多执行步数（购物这类复杂任务建议 40～50）"));
+        root.addView(label("Максимум шагов на задачу"));
         maxSteps = field("30", InputType.TYPE_CLASS_NUMBER);
         root.addView(maxSteps);
 
-        root.addView(label("给 AI 的补充经验（可选，每次都会告诉 AI）"));
-        userTips = field("例如：我的淘宝购物车在「我的淘宝」里；给奶奶发消息用微信", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        root.addView(label("Дополнительные инструкции для ИИ (необязательно)"));
+        userTips = field("Например: где находится нужный раздел в приложении", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         userTips.setSingleLine(false);
         userTips.setMinLines(3);
         userTips.setMaxLines(8);
@@ -129,7 +129,7 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(20), 0, 0);
-        TextView save = Ui.button(this, "保存", Ui.ACCENT, 0xFFFFFFFF);
+        TextView save = Ui.button(this, "Сохранить", Ui.ACCENT, 0xFFFFFFFF);
         save.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -138,7 +138,7 @@ public class SettingsActivity extends Activity {
             }
         });
         row.addView(save);
-        TextView test = Ui.button(this, "测试连接", Ui.CARD2, Ui.TEXT);
+        TextView test = Ui.button(this, "Проверить соединение", Ui.CARD2, Ui.TEXT);
         test.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -157,7 +157,7 @@ public class SettingsActivity extends Activity {
         root.addView(testResult);
 
         TextView privacy = Ui.text(this,
-                "说明：任务执行时，当前屏幕截图和屏幕上的文字会发送给你选择的 AI 平台。API Key 只保存在这台手机上。"
+                "说明：任务执行时，当前屏幕截图和屏幕上的文字会发送给你选择的 ИИ-платформа。API Key 只Сохранить在这台手机上。"
               + "预设的接口地址如果有变化，以平台官方文档为准。", 12, Ui.SUB);
         privacy.setPadding(0, dp(24), 0, 0);
         root.addView(privacy);
@@ -235,7 +235,7 @@ public class SettingsActivity extends Activity {
 
     void updateRoutesText() {
         int n = Routes.count(this);
-        clearRoutes.setText(n == 0 ? "还没有记住的路线" : "清除已记住的 " + n + " 条路线（界面改版或路线出错时用）");
+        clearRoutes.setText(n == 0 ? "Сохранённых маршрутов пока нет" : "清除已记住的 " + n + " 条路线（界面改版或路线出错时用）");
         clearRoutes.setTextColor(n == 0 ? Ui.SUB : Ui.ACCENT);
     }
 
@@ -262,11 +262,11 @@ public class SettingsActivity extends Activity {
     void testConnection() {
         if (!Prefs.configured(this)) {
             testResult.setTextColor(Ui.AMBER);
-            testResult.setText("请先填写接口地址和模型名。");
+            testResult.setText("请先填写接口地址和Название модели。");
             return;
         }
         testResult.setTextColor(Ui.SUB);
-        testResult.setText("连接中…");
+        testResult.setText("Подключение…");
         new Thread(new Runnable() {
             @Override
             public void run() {
@@ -274,18 +274,18 @@ public class SettingsActivity extends Activity {
                 int color;
                 try {
                     JSONArray m = new JSONArray();
-                    m.put(new JSONObject().put("role", "user").put("content", "这是连接测试，请只回复：OK"));
+                    m.put(new JSONObject().put("role", "user").put("content", "Это проверка соединения. Ответь только: OK"));
                     String r = LlmClient.chat(SettingsActivity.this, m);
-                    msg = "✓ 连接成功，AI 回复：" + Ui.cut(r, 120);
+                    msg = "✓ Подключение успешно. Ответ ИИ:" + Ui.cut(r, 120);
                     color = Ui.GREEN;
                     try {
                         String bal = Balance.fetch(SettingsActivity.this);
-                        if (bal != null) msg += "\nAPI 余额：" + bal;
+                        if (bal != null) msg += "\nБаланс API: " + bal;
                     } catch (Exception be) {
                         msg += "\n" + be.getMessage();
                     }
                 } catch (Exception e) {
-                    msg = "✗ 连接失败：" + e.getMessage();
+                    msg = "✗ Ошибка подключения: " + e.getMessage();
                     color = Ui.RED;
                 }
                 final String fm = msg;
