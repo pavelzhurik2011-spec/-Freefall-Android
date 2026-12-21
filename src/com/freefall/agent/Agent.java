@@ -411,9 +411,9 @@ public class Agent implements Runnable {
     boolean resolveLabel(AgentService s, JSONObject a, AgentService.Screen sc) throws Exception {
         String label = a.optString("label", "").trim();
         if (label.length() == 0) return false;
-        for (int attempt = 0; attempt < 3; attempt++) {
+        for (int attempt = 0; attempt < 2; attempt++) {
             if (attempt > 0) {
-                s.waitForIdle(250, 300, 1200);
+                s.waitForIdle(120, 220, 700);
                 sc = s.observe(false);
             }
             int id = findByLabel(sc, label);
@@ -548,7 +548,7 @@ public class Agent implements Runnable {
                 }
             }
         } else if (!act.equals("wait") && !act.equals("open_app")) {
-            s.waitForIdle(150, 300, 2000);
+            s.waitForIdle(120, 220, 850);
         }
 
         String why = currentThought.length() > 0 ? "（当时的想法：" + Ui.cut(currentThought, 70) + "）" : "";
