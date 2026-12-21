@@ -21,7 +21,7 @@ public class Prefs {
 
     /** Default model to fill in when the provider is picked (empty = user fills it). */
     public static String defaultModel(int provider) {
-        if (PROVIDERS[provider][0].startsWith("Google Gemini")) return "gemini-3.8-flash";
+        if (PROVIDERS[provider][0].startsWith("Google Gemini")) return "gemini-2.5-flash";
         return "";
     }
 
@@ -32,7 +32,7 @@ public class Prefs {
     public static int provider(Context c) { return p(c).getInt("provider", 3); }
     public static String baseUrl(Context c) { return p(c).getString("baseUrl", "https://generativelanguage.googleapis.com/v1beta/openai"); }
     public static String apiKey(Context c) { return p(c).getString("apiKey", ""); }
-    public static String model(Context c) { return p(c).getString("model", "gemini-3.8-flash"); }
+    public static String model(Context c) { return p(c).getString("model", "gemini-2.5-flash"); }
     public static boolean sendShot(Context c) { return p(c).getBoolean("shot", true); }
     public static boolean tts(Context c) { return p(c).getBoolean("tts", false); }
     public static int maxSteps(Context c) { return p(c).getInt("maxSteps", 30); }
