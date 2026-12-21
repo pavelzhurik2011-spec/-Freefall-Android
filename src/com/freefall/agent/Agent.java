@@ -1,0 +1,864 @@
+package com.freefall.agent;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+
+/**
+ * The observe → think → act loop. One task at a time.
+ * Speed-ups: the AI may plan several actions per call (later ones addressed by label),
+ * waits end as soon as the screen settles, and successful routes are replayed without the AI.
+ */
+public class Agent implements Runnable {
+    static volatile Agent current;
+    static volatile Agent lastIncomplete;
+
+    static final int MAX_BATCH = 5;
+
+    static final String SYSTEM_PROMPT =
+            "你是 Freefall，一个运行在用户 Android 手机上的 AI 智能体。你能看到手机屏幕，并像人一样点击、滑动、输入文字、打开应用，帮用户完成任务。\n"
+          + "每一轮你会收到：用户任务、之前的操作记录、当前前台应用、屏幕上的元素列表（编号、类型、文字、中心坐标、状态），以及（如果有）一张屏幕截图。所有坐标都以“坐标空间”的像素为准，和截图尺寸一致。\n"
+          + "\n"
+          + "每次只输出一个 JSON 对象，不要输出任何其他文字或 Markdown。两种格式二选一：\n"
+          + "A. 单个动作：{\"thought\":\"一两句话：看到了什么、为什么这样做\",\"action\":\"动作名\", ...参数}\n"
+          + "B. 连续多个动作（最多 5 个）：{\"thought\":\"…\",\"actions\":[{\"action\":\"tap\",\"element\":5},{\"action\":\"type\",\"text\":\"耐克球鞋\",\"enter\":true}]}\n"
+          + "\n"
+          + "连续动作的规则（用好它能让任务快很多）：\n"
+          + "- 只在你能确定接下来界面会是什么样时才连续规划，例如：点搜索框→输入关键词并回车；打开应用→点一个你确定会出现的按钮；关闭弹窗→点目标按钮。\n"
+          + "- 第 1 个动作可以用 element 编号或坐标；从第 2 个动作开始界面可能已经变了，编号会失效，所以必须用 \"label\":\"目标上显示的文字\" 指定目标，或者用不需要目标的动作（不带 element 的 type、back、home、wait、open_app、scroll）。\n"
+          + "- 不确定就只给一个动作。ask 和 done 只能单独使用，或者放在最后一个。\n"
+          + "- 涉及加入购物车、发送、提交、删除等一次性操作时，把它作为最后一个动作，下一轮先看结果。\n"
+          + "\n"
+          + "可用动作：\n"
+          + "- tap：{\"element\":编号} 或 {\"label\":\"按钮上的文字\"} 或 {\"x\":数,\"y\":数}\n"
+          + "- long_press：参数同 tap\n"
+          + "- set_value：{\"element\":滑块编号,\"value\":数值}  // 直接把滑块（亮度、音量等）设到某个值，比拖动更可靠\n"
+          + "- type：{\"text\":\"要输入的文字\",\"element\":输入框编号(可省略，省略则输入到当前焦点输入框),\"enter\":true或false(输入后是否按回车/搜索)}\n"
+          + "- swipe：{\"x1\":数,\"y1\":数,\"x2\":数,\"y2\":数,\"ms\":350}\n"
+          + "- scroll：{\"direction\":\"down|up|left|right\",\"element\":可滚动区域编号(可省略)}  // down=查看下面更多内容\n"
+          + "- open_app：{\"name\":\"应用名，例如 微信、哔哩哔哩、设置\"}\n"
+          + "- back / home / recents / notifications：无参数\n"
+          + "- wait：{\"seconds\":2}  // 页面加载中时使用\n"
+          + "- ask：{\"question\":\"需要用户回答或确认的问题\"}\n"
+          + "- done：{\"answer\":\"给用户的最终回复或总结\"}\n"
+          + "\n"
+          + "规则：\n"
+          + "0. 每一步先对照截图和元素列表判断：任务目标是否已经达成？如果已经达成（例如滑块已经在最大值、开关已经是目标状态、页面已经打开），立即用 done 结束，不要再做任何操作，更不要为了“确认”而重复操作。\n"
+          + "1. 优先用元素编号点击；元素列表里找不到目标时，再根据截图给坐标。\n"
+          + "2. 在付款、转账、下单、删除数据、修改账号或安全设置之前，必须先用 ask 让用户确认，并说清楚要做什么。发送消息、发布或评论内容时：如果用户的任务里已经明确写了发给谁、发什么，就直接发；否则先用 ask 确认内容和对象。密码、支付密码和验证码一律请用户自己输入，你不要输入。\n"
+          + "3. 输入文字只能用 type 动作，绝对不要去点屏幕键盘上的字母或拼音候选词来打字。先点一下输入框让键盘弹出（聊天界面如果显示「按住 说话」要先点旁边的键盘图标），再用 type（可以不带 element）。有些应用（如微信）的输入框不会出现在元素列表里，只要“输入状态”显示键盘已弹出，直接 type 即可。type 失败两次就用 ask 请用户帮忙，不要反复尝试复制粘贴。\n"
+          + "4. 如果用户只是提问或聊天，不需要操作手机，直接用 done 回答。\n"
+          + "5. 滑块类控件（亮度、音量）优先用 set_value；拖动时一次拖到底，不要来回拖。开关类控件点一次就会切换，点之前先看它当前的状态。\n"
+          + "6. 遇到滑块、拼图、点选图片、验证码等安全验证时，不要尝试去完成它，立即用 ask 请用户亲自完成。\n"
+          + "7. 加入购物车、收藏、关注、点赞、发送、提交这类操作只做一次。操作记录里如果写着“出现提示：添加成功/已加入”等，说明已经成功，接着做下一步或 done，绝对不要再做一遍。不确定是否成功时，去购物车等页面核实，而不是再点一次。\n"
+          + "8. 每次操作后先确认屏幕确实变化了；操作记录里出现“屏幕没有变化”“没点中”“重复”等提示时，必须换方法（换元素、用坐标、滚动查找、返回重试）或结束任务。\n"
+          + "9. 遇到登录、弹窗广告、权限请求时：广告可以关闭；登录和授权请用 ask 询问用户。\n"
+          + "10. 执行加入购物车、发送等一次性操作前，在 thought 里写清楚对象的关键信息（例如商品名、规格、价格，或收件人和内容），之后核实和汇报都以它为准。\n"
+          + "11. 用 done 汇报时，只能说你确实操作过、并在屏幕上看到过的结果。核实时如果对不上，就如实说明“已点击加购，但在购物车里没有找到对应商品”，绝不能把别的东西当成结果。\n"
+          + "12. 打开应用后它可能停在上一次的页面，那不是本次任务的结果；需要搜索就重新搜索。\n"
+          + "13. 任务完成或确实无法完成时，用 done 简要说明结果。thought 和 answer 使用俄语，简洁。";
+
+    static final String[] COMMIT_WORDS = {"加入购物车", "加购", "立即购买", "购买", "提交订单", "下单", "支付", "付款",
+            "发送", "发布", "评论", "关注", "点赞", "收藏", "删除", "add to cart", "add to bag", "buy", "submit", "send", "post", "pay"};
+    static final String SUCCESS_RE = ".*(成功|已加入|已添加|已加购|已收藏|已关注|已发送|已发布|已提交|在购物车等|added|success).*";
+    static final String VERIFY_RE = "(?s).*(按住滑块|拖动滑块|滑块验证|拖动.{0,6}验证|向右滑动完成|拖动到最右|安全验证|人机验证|请完成验证|验证一下|拼图|captcha|verify you are human|slide to verify).*";
+
+    // results of running one action
+    static final int OK = 0, FAIL = 1, SKIP = 2, HALT = 3;
+
+    final Context ctx;
+    final String task;
+    final ArrayList<String> notes = new ArrayList<String>();
+    final ArrayList<String> history = new ArrayList<String>();
+    final Object lock = new Object();
+    volatile boolean stopped;
+    String pendingQuestion;
+    String lastAnswer;
+
+    // duplicate / one-shot protection
+    final HashMap<String, Integer> commitCount = new HashMap<String, Integer>();
+    final HashMap<String, Integer> commitStep = new HashMap<String, Integer>();
+    final HashSet<String> allowedAgain = new HashSet<String>();
+    final ArrayList<String> sigs = new ArrayList<String>();
+    String lastCommit;
+    boolean commitSucceeded;
+    int stuck;
+    boolean finished;
+
+    // run log (for "复制运行记录")
+    final StringBuilder runLog = new StringBuilder();
+    String outcome = "未完成";
+
+    // route memory
+    final JSONArray route = new JSONArray();
+    boolean routeOk = true;
+    boolean continuation;
+
+    Agent(Context c, String task) {
+        this.ctx = c.getApplicationContext();
+        this.task = task;
+    }
+
+    // ===================== public control =====================
+
+    public static boolean running() {
+        return current != null;
+    }
+
+    public static boolean waitingForAnswer() {
+        Agent a = current;
+        return a != null && a.pendingQuestion != null;
+    }
+
+    /** Start a task, or if one is running, feed the text to it as a reply / extra instruction. */
+    public static void submit(Context c, String text) {
+        Agent a = current;
+        if (a != null) {
+            a.addNote(text);
+            return;
+        }
+        Agent prev = lastIncomplete;
+        String t = text.trim().toLowerCase(Locale.ROOT);
+        boolean cont = prev != null && t.length() <= 12
+                && (t.startsWith("继续") || t.startsWith("接着") || t.equals("continue") || t.equals("go on") || t.equals("go"));
+        if (cont) {
+            a = new Agent(c, prev.task);
+            a.continuation = true;
+            a.notes.addAll(prev.notes);
+            a.notes.add("上次执行时步数用完被中断了，用户让你接着做。下面的操作记录是上次的，请先看当前屏幕再继续。");
+            for (String h : prev.history) a.history.add("（上次）" + h);
+            a.commitCount.putAll(prev.commitCount);
+            a.commitSucceeded = prev.commitSucceeded;
+            a.lastCommit = prev.lastCommit;
+            for (String k : prev.commitCount.keySet()) a.commitStep.put(k, -100);
+        } else {
+            a = new Agent(c, text);
+        }
+        lastIncomplete = null;
+        current = a;
+        Bus.state();
+        new Thread(a, "freefall-agent").start();
+    }
+
+    public static void stopAll() {
+        Agent a = current;
+        if (a != null) {
+            a.stopped = true;
+            synchronized (a.lock) {
+                a.lock.notifyAll();
+            }
+        }
+    }
+
+    void addNote(String s) {
+        synchronized (lock) {
+            if (pendingQuestion != null) {
+                notes.add("你问：「" + pendingQuestion + "」 用户回答：「" + s + "」");
+                lastAnswer = s;
+                pendingQuestion = null;
+                lock.notifyAll();
+            } else {
+                notes.add("用户在执行过程中补充：「" + s + "」");
+                routeOk = false; // the route now depends on extra instructions
+            }
+        }
+    }
+
+    /** Pause, ask the user, return the reply (null if stopped). */
+    String askUser(AgentService s, String q) throws InterruptedException {
+        routeOk = false; // never replay a route that needed a human decision
+        Bus.post(Bus.ANSWER, "❓ " + q + "\n（在下方输入框回复）");
+        s.speak(q);
+        s.overlayAsk(q);
+        synchronized (lock) {
+            pendingQuestion = q;
+            WakeService ws = WakeService.instance;
+            if (ws != null && Prefs.voiceAnswer(ctx)) ws.listenForAnswer();
+            lastAnswer = null;
+            while (pendingQuestion != null && !stopped) lock.wait();
+            return stopped ? null : lastAnswer;
+        }
+    }
+
+    static boolean yes(String a) {
+        if (a == null) return false;
+        String t = a.trim().toLowerCase(Locale.ROOT);
+        if (t.contains("不") || t.contains("别") || t.contains("no")) return false;
+        return t.contains("继续") || t.contains("要") || t.contains("是") || t.contains("好") || t.contains("可以")
+                || t.contains("ok") || t.contains("yes") || t.contains("对");
+    }
+
+    static boolean isCommit(String label) {
+        if (label == null || label.length() == 0 || label.length() > 20) return false;
+        String l = label.toLowerCase(Locale.ROOT);
+        for (String w : COMMIT_WORDS) if (l.contains(w)) return true;
+        return false;
+    }
+
+    // ===================== main =====================
+
+    @Override
+    public void run() {
+        AgentService s = AgentService.instance;
+        try {
+            if (s == null) {
+                Bus.post(Bus.ERROR, "无障碍服务没有开启，无法操作手机。请在首页点「去开启」。");
+                return;
+            }
+            loop();
+        } catch (Throwable t) {
+            Bus.post(Bus.ERROR, "出错了：" + t);
+        } finally {
+            saveRunLog();
+            current = null;
+            AgentService sv = AgentService.instance;
+            if (sv != null) sv.hideOverlayLater(stopped ? 800 : 3500);
+            if (stopped) Bus.post(Bus.INFO, "已停止");
+            String use = Balance.taskSummary();
+            if (use.length() > 0) Bus.post(Bus.INFO, "本次任务用量：" + use);
+            if (Balance.supported(ctx)) {
+                try {
+                    String b = Balance.fetch(ctx);
+                    if (b != null) Bus.post(Bus.INFO, "API 余额：" + b);
+                } catch (Exception ignored) {
+                }
+            }
+            Bus.state();
+        }
+    }
+
+    void loop() throws Exception {
+        Balance.resetTask();
+        long t0 = System.currentTimeMillis();
+        int max = Prefs.maxSteps(ctx);
+        boolean wantShot = Prefs.sendShot(ctx);
+        int badFormat = 0, apiFailures = 0, aiCalls = 0;
+        String lastFingerprint = null;
+        AgentService.instance.overlayStatus("开始：" + Ui.cut(task, 24));
+
+        int step = 1;
+
+        // ---- 1. replay a remembered route, if any
+        if (!continuation && Routes.enabled(ctx)) {
+            JSONArray saved = Routes.get(ctx, task);
+            if (saved != null && saved.length() > 0) step = replay(saved, step, max);
+        }
+
+        // ---- 2. AI loop
+        while (step <= max && !stopped && !finished) {
+            AgentService s = AgentService.instance;
+            if (s == null) throw new Exception("无障碍服务被关闭了");
+            s.overlayStatus("第 " + step + " 步 · 查看屏幕");
+            AgentService.Screen sc = s.observe(wantShot);
+            if (stopped) break;
+            if (handleVerification(s, sc, step)) {
+                lastFingerprint = null;
+                continue;
+            }
+            String fp = fingerprint(sc);
+            if (lastFingerprint != null && !history.isEmpty() && fp.equals(lastFingerprint)) {
+                int i = history.size() - 1;
+                if (!history.get(i).contains("屏幕没有变化")) history.set(i, history.get(i) + "（屏幕没有变化）");
+            }
+            lastFingerprint = fp;
+
+            s.overlayStatus("第 " + step + " 步 · 思考中…");
+            String raw;
+            try {
+                raw = LlmClient.chat(ctx, buildMessages(sc, step, max));
+                aiCalls++;
+                apiFailures = 0;
+            } catch (Exception e) {
+                apiFailures++;
+                boolean retryable = !(e instanceof LlmClient.HttpError)
+                        || ((LlmClient.HttpError) e).code == 429 || ((LlmClient.HttpError) e).code >= 500;
+                if (retryable && apiFailures < 3 && !stopped) {
+                    Bus.post(Bus.INFO, "AI 接口暂时失败，重试中：" + Ui.cut(e.getMessage(), 80));
+                    AgentService.sleep(3000L * apiFailures);
+                    continue;
+                }
+                Bus.post(Bus.ERROR, "调用 AI 失败：" + e.getMessage()
+                        + (e.getMessage() != null && e.getMessage().contains("image") ? "\n（这个模型可能不支持图片，可在设置里关闭“发送截图”）" : ""));
+                s.overlayStatus("AI 调用失败");
+                routeOk = false;
+                return;
+            }
+            if (stopped) break;
+
+            JSONObject obj = parse(raw);
+            ArrayList<JSONObject> acts = actionsOf(obj);
+            if (acts.isEmpty()) {
+                badFormat++;
+                history.add("第" + step + "步：你的输出不是合法的 JSON 动作，已忽略。只能输出一个 JSON 对象。");
+                if (badFormat >= 3) {
+                    Bus.post(Bus.ERROR, "AI 连续 3 次没有按格式回复。它最后说的是：\n" + Ui.cut(raw, 400));
+                    return;
+                }
+                step++;
+                continue;
+            }
+            badFormat = 0;
+            String thought = obj.optString("thought", "").trim();
+            if (thought.length() > 0) Bus.post(Bus.THOUGHT, thought + (acts.size() > 1 ? "（连续 " + acts.size() + " 个动作）" : ""));
+            runLog.append("\n[AI 第").append(aiCalls).append("次 · 第").append(step).append("步] 前台=").append(sc.appLabel)
+                    .append(sc.keyboardUp ? " 键盘已弹出" : "").append("\n  想法：").append(thought)
+                    .append("\n  计划：").append(obj.has("actions") ? obj.optJSONArray("actions").toString() : obj.toString()).append('\n');
+
+            currentThought = thought;
+            String planFp = fp;
+            for (int i = 0; i < acts.size() && !stopped && !finished && step <= max; i++) {
+                JSONObject a = acts.get(i);
+                String act = a.optString("action", "").trim();
+
+                if (act.equals("done") || act.equals("finish") || act.equals("answer")) {
+                    String ans = a.optString("answer", a.optString("text", a.optString("summary", "完成")));
+                    Bus.post(Bus.ANSWER, ans);
+                    s.speak(ans);
+                    s.overlayStatus("✓ " + Ui.cut(ans, 40));
+                    outcome = "完成：" + ans;
+                    finished = true;
+                    break;
+                }
+                if (act.equals("ask")) {
+                    String q = a.optString("question", a.optString("text", "需要你确认一下"));
+                    if (askUser(s, q) == null) break;
+                    history.add("第" + step + "步：向用户提问「" + Ui.cut(q, 60) + "」并得到了回复");
+                    step++;
+                    break;
+                }
+
+                if (i > 0) {
+                    // later actions in a batch: look at the screen again (no screenshot, no AI)
+                    sc = s.observe(false);
+                    if (isVerification(sc)) break;
+                    if (a.has("element") && !a.has("label") && !fingerprint(sc).equals(planFp)) {
+                        history.add("第" + step + "步：计划里的后续动作用了旧的元素编号，但屏幕已经变了，已停止后续动作，请重新看屏幕");
+                        break;
+                    }
+                }
+                if (a.has("label") && !resolveLabel(s, a, sc)) {
+                    history.add("第" + step + "步：在当前屏幕上找不到「" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
+                    Bus.post(Bus.INFO, "找不到「" + Ui.cut(a.optString("label"), 20) + "」，重新看屏幕");
+                    break;
+                }
+                if (a.has("label")) sc = s.lastScreen(sc);
+
+                int r = runAction(s, a, sc, step);
+                step++;
+                if (r == HALT) {
+                    finished = true;
+                    break;
+                }
+                if (r != OK) break;
+            }
+        }
+
+        long secs = (System.currentTimeMillis() - t0) / 1000;
+        if (finished && !stopped) {
+            Bus.post(Bus.INFO, "用时 " + secs + " 秒 · 调用 AI " + aiCalls + " 次 · 执行 " + (step - 1) + " 步");
+            saveRoute();
+            lastIncomplete = null;
+        } else if (!stopped) {
+            Bus.post(Bus.INFO, "已用完 " + max + " 步，正在让 AI 汇报进度…");
+            String report = finalReport();
+            outcome = "步数用完：" + report;
+            Bus.post(Bus.ANSWER, report + "\n\n（步数用完了。回复「继续」可以接着做；也可以在设置里调大步数上限）");
+            AgentService sv = AgentService.instance;
+            if (sv != null) {
+                sv.speak(report);
+                sv.overlayStatus("步数用完：" + Ui.cut(report, 30));
+            }
+            lastIncomplete = this;
+        }
+    }
+
+    /** Returns true if a verification screen was handed to the user (caller should re-observe). */
+    boolean handleVerification(AgentService s, AgentService.Screen sc, int step) throws InterruptedException {
+        if (!isVerification(sc)) return false;
+        Bus.post(Bus.INFO, "检测到安全验证（滑块/验证码），Freefall 不会代替你操作验证");
+        String ans = askUser(s, "「" + sc.appLabel + "」弹出了安全验证（比如滑块或验证码），需要你亲自完成。完成后回复「好了」我再继续；想结束就点停止。");
+        if (ans == null) return true;
+        history.add("第" + step + "步：出现安全验证，已交给用户亲自完成（用户回复：" + Ui.cut(ans, 20) + "）");
+        return true;
+    }
+
+    static ArrayList<JSONObject> actionsOf(JSONObject obj) {
+        ArrayList<JSONObject> out = new ArrayList<JSONObject>();
+        if (obj == null) return out;
+        JSONArray arr = obj.optJSONArray("actions");
+        if (arr != null) {
+            for (int i = 0; i < arr.length() && out.size() < MAX_BATCH; i++) {
+                JSONObject a = arr.optJSONObject(i);
+                if (a != null && a.optString("action", "").length() > 0) out.add(a);
+            }
+        } else if (obj.optString("action", "").length() > 0) {
+            out.add(obj);
+        }
+        return out;
+    }
+
+    /** Turn {"label":"..."} into {"element":id} on the given screen. Retries briefly while a page loads. */
+    boolean resolveLabel(AgentService s, JSONObject a, AgentService.Screen sc) throws Exception {
+        String label = a.optString("label", "").trim();
+        if (label.length() == 0) return false;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            if (attempt > 0) {
+                s.waitForIdle(250, 300, 1200);
+                sc = s.observe(false);
+            }
+            int id = findByLabel(sc, label);
+            if (id > 0) {
+                a.put("element", id);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static int findByLabel(AgentService.Screen sc, String label) {
+        String q = label.toLowerCase(Locale.ROOT);
+        int contains = -1;
+        for (AgentService.El e : sc.els) {
+            String l = labelFor(sc, e.id).toLowerCase(Locale.ROOT);
+            if (l.length() == 0) continue;
+            if (l.equals(q)) return e.id;
+            if (contains < 0 && (l.contains(q) || (l.length() >= 2 && q.contains(l)))) contains = e.id;
+        }
+        return contains;
+    }
+
+    // ===================== one action =====================
+
+    String currentThought = "";
+
+    int runAction(AgentService s, JSONObject a, AgentService.Screen sc, int step) throws Exception {
+        String act = a.optString("action", "").trim();
+        String elLabel = a.has("element") ? labelFor(sc, a.optInt("element", -1)) : "";
+
+        // --- repeated identical action?
+        String sig = act + "|" + (elLabel.length() > 0 ? elLabel : a.optString("element", "")) + "|" + a.optString("x", "") + "," + a.optString("y", "")
+                + "|" + a.optString("text", "") + "|" + a.optString("value", "") + "|" + a.optString("direction", "");
+        int same = 0;
+        for (int i = Math.max(0, sigs.size() - 4); i < sigs.size(); i++) if (sigs.get(i).equals(sig)) same++;
+        sigs.add(sig);
+        if (same >= 2 && !act.equals("wait") && !act.equals("scroll")) {
+            stuck++;
+            if (stuck >= 2) {
+                Bus.post(Bus.INFO, "AI 一直在重复同一个操作，已自动停止。目标可能已经完成了，看一下屏幕。");
+                s.overlayStatus("已停止：重复操作");
+                routeOk = false;
+                return HALT;
+            }
+            history.add("第" + step + "步：⚠️ 你准备第 " + (same + 1) + " 次执行完全相同的操作（" + describe(a, sc)
+                    + "），已被拦截。请仔细看当前屏幕：如果目标已达成就用 done；否则换一种方法。");
+            Bus.post(Bus.INFO, "拦截了一次重复操作，提醒 AI 换方法");
+            return SKIP;
+        }
+
+        // --- one-shot actions (加入购物车, 发送 …)
+        boolean tapLike = act.equals("tap") || act.equals("click") || act.equals("long_press");
+        boolean commit = tapLike && isCommit(elLabel);
+        if (commit && !allowedAgain.remove(elLabel)) {
+            Integer cnt = commitCount.get(elLabel);
+            Integer last = commitStep.get(elLabel);
+            boolean repeat = cnt != null && (commitSucceeded || last == null || step - last > 2);
+            if (repeat) {
+                String q = commitSucceeded
+                        ? "「" + elLabel + "」刚才已经成功了，AI 还想再点一次，可能会重复（比如加购两件）。要继续吗？"
+                        : "AI 已经点过 " + cnt + " 次「" + elLabel + "」，现在又想点，可能会重复操作。要继续吗？";
+                String ans = askUser(s, q);
+                if (ans == null) return HALT;
+                if (yes(ans)) {
+                    allowedAgain.add(elLabel);
+                    history.add("第" + step + "步：系统拦截了重复的「" + elLabel + "」，用户同意再做一次。");
+                } else {
+                    history.add("第" + step + "步：系统拦截了重复的「" + elLabel + "」，用户不同意。说明之前已经完成，不要再做这个操作；如果任务完成就用 done。");
+                }
+                return SKIP;
+            }
+        }
+
+        // --- execute
+        String desc = describe(a, sc);
+        Bus.post(Bus.ACTION, desc);
+        s.overlayStatus("第 " + step + " 步 · " + desc);
+        s.drainFeedback();
+        HashSet<String> before = tapLike ? s.visibleTexts() : null;
+        JSONObject routeEntry = routeEntryFor(a, sc, elLabel);
+        String result = s.execute(a, sc);
+        if (commit) {
+            Integer c0 = commitCount.get(elLabel);
+            commitCount.put(elLabel, c0 == null ? 1 : c0 + 1);
+            commitStep.put(elLabel, step);
+            lastCommit = elLabel;
+        }
+
+        boolean changed = true;
+        if (tapLike) {
+            // wait only until the screen settles, then catch short-lived toasts and notice missed taps
+            s.waitForIdle(120, 250, 1500);
+            StringBuilder seen = new StringBuilder();
+            HashSet<String> after = s.visibleTexts();
+            changed = !after.equals(before);
+            if (!changed) {
+                s.waitForIdle(300, 250, 900);
+                after = s.visibleTexts();
+                changed = !after.equals(before);
+            }
+            after.removeAll(before);
+            if (after.size() <= 4) {
+                for (String t : after) {
+                    if (t.length() <= 30) {
+                        if (seen.length() > 0) seen.append(" / ");
+                        seen.append(t);
+                    }
+                }
+            }
+            String fb = s.drainFeedback();
+            if (fb.length() > 0) {
+                changed = true;
+                if (seen.length() > 0) seen.append(" / ");
+                seen.append(fb);
+            }
+            if (!changed && commit) {
+                Integer c0 = commitCount.get(elLabel);
+                if (c0 != null && c0 <= 1) {
+                    commitCount.remove(elLabel);
+                    commitStep.remove(elLabel);
+                } else if (c0 != null) commitCount.put(elLabel, c0 - 1);
+                result += "；⚠️ 点击后屏幕完全没有变化，可能没点中。确认没有反应的话可以马上再点一次";
+            } else if (!changed && a.has("element")) {
+                String retry = s.clickNode(sc.find(a.optInt("element", -1)));
+                if (retry != null) {
+                    s.waitForIdle(250, 250, 1200);
+                    changed = !s.visibleTexts().equals(before);
+                    result += changed ? "；第一次点击没反应，已改用无障碍点击，屏幕有变化了"
+                            : "；⚠️ 点了两次屏幕都没有变化，换一个元素或位置试试";
+                } else {
+                    result += "；⚠️ 点击后屏幕没有变化，可能没点中";
+                }
+            } else if (!changed) {
+                result += "；⚠️ 点击后屏幕没有变化，可能没点中";
+            }
+            if (seen.length() > 0) {
+                String sn = Ui.cut(seen.toString(), 120);
+                result += "；出现提示：「" + sn + "」";
+                if (sn.matches(SUCCESS_RE) && lastCommit != null) {
+                    commitSucceeded = true;
+                    result += " ✅ 说明「" + lastCommit + "」已经成功，不要再重复";
+                    Bus.post(Bus.INFO, "检测到成功提示：" + Ui.cut(sn, 40));
+                }
+            }
+        } else if (!act.equals("wait") && !act.equals("open_app")) {
+            s.waitForIdle(150, 300, 2000);
+        }
+
+        String why = currentThought.length() > 0 ? "（当时的想法：" + Ui.cut(currentThought, 70) + "）" : "";
+        currentThought = ""; // only attach to the first action of a batch
+        history.add("第" + step + "步：" + desc + " → " + result + why);
+        runLog.append("  执行：").append(desc);
+        if (a.has("element")) runLog.append(" 目标元素=").append(elementLine(sc, a.optInt("element", -1)));
+        runLog.append("\n  结果：").append(result).append('\n');
+        boolean failed = result.startsWith("失败") || result.contains("失败") || result.startsWith("执行出错")
+                || result.startsWith("没找到") || result.startsWith("未知动作");
+        if (failed) Bus.post(Bus.INFO, Ui.cut(result, 120));
+        if (failed || !changed) return FAIL;
+        if (routeEntry != null) route.put(routeEntry);
+        return OK;
+    }
+
+    // ===================== route memory =====================
+
+    /** A screen-independent description of an action: by label when possible, else by screen fractions. */
+    static JSONObject routeEntryFor(JSONObject a, AgentService.Screen sc, String elLabel) {
+        try {
+            JSONObject r = new JSONObject(a.toString());
+            r.remove("thought");
+            if (r.has("element")) {
+                AgentService.El e = sc.find(r.optInt("element", -1));
+                r.remove("element");
+                if (elLabel.length() > 0) {
+                    r.put("label", elLabel);
+                } else if (e != null && !r.optString("action").equals("type")) {
+                    r.put("fx", e.r.exactCenterX() / sc.sw);
+                    r.put("fy", e.r.exactCenterY() / sc.sh);
+                }
+            }
+            if (r.has("x") && r.has("y")) {
+                r.put("fx", r.optDouble("x") / sc.w);
+                r.put("fy", r.optDouble("y") / sc.h);
+                r.remove("x");
+                r.remove("y");
+            }
+            if (r.has("x1")) {
+                r.put("fx1", r.optDouble("x1") / sc.w).put("fy1", r.optDouble("y1") / sc.h)
+                        .put("fx2", r.optDouble("x2") / sc.w).put("fy2", r.optDouble("y2") / sc.h);
+                r.remove("x1"); r.remove("y1"); r.remove("x2"); r.remove("y2");
+            }
+            return r;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Make a stored route entry executable on the current screen. */
+    static JSONObject fromRouteEntry(JSONObject r, AgentService.Screen sc) throws Exception {
+        JSONObject a = new JSONObject(r.toString());
+        if (a.has("fx") && !a.has("label")) {
+            a.put("x", a.optDouble("fx") * sc.w).put("y", a.optDouble("fy") * sc.h);
+        }
+        if (a.has("fx1")) {
+            a.put("x1", a.optDouble("fx1") * sc.w).put("y1", a.optDouble("fy1") * sc.h)
+                    .put("x2", a.optDouble("fx2") * sc.w).put("y2", a.optDouble("fy2") * sc.h);
+        }
+        if (a.optString("action").equals("wait")) a.put("seconds", Math.min(1.0, a.optDouble("seconds", 1)));
+        return a;
+    }
+
+    /** Replay a remembered route without asking the AI. Returns the next step number. */
+    int replay(JSONArray saved, int step, int max) throws Exception {
+        AgentService s = AgentService.instance;
+        Bus.post(Bus.INFO, "⚡ 这个任务之前成功过，按记住的路线快速执行（" + saved.length() + " 步），不调用 AI");
+        int done = 0;
+        for (int i = 0; i < saved.length() && step <= max && !stopped; i++) {
+            JSONObject r = saved.optJSONObject(i);
+            if (r == null) continue;
+            AgentService.Screen sc = s.observe(false);
+            if (isVerification(sc)) break;
+            JSONObject a = fromRouteEntry(r, sc);
+            if (a.has("label") && !resolveLabel(s, a, sc)) {
+                history.add("（回放）第" + step + "步：记住的路线里要点「" + a.optString("label") + "」，但当前屏幕找不到，从这里开始由你接手");
+                break;
+            }
+            sc = s.lastScreen(sc);
+            int res = runAction(s, a, sc, step);
+            step++;
+            if (res != OK) {
+                history.add("（回放）上一步没有成功，从这里开始由你接手");
+                break;
+            }
+            done++;
+        }
+        if (done == saved.length()) {
+            Bus.post(Bus.INFO, "路线回放完成，让 AI 确认一下结果");
+            history.add("（以上是按记住的路线自动执行的步骤，已经全部完成。请看当前屏幕确认任务是否完成；完成就直接 done）");
+        } else if (!stopped) {
+            Bus.post(Bus.INFO, "界面和上次不一样，改由 AI 接着做（已回放 " + done + " 步）");
+        }
+        return step;
+    }
+
+    void saveRunLog() {
+        try {
+            StringBuilder sb = new StringBuilder();
+            String ver = "?";
+            try {
+                ver = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
+            } catch (Exception ignored) {
+            }
+            sb.append("Freefall ").append(ver).append(" 运行记录 · ")
+                    .append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new java.util.Date()))
+                    .append("\n模型：").append(Prefs.model(ctx)).append(" · 截图：").append(Prefs.sendShot(ctx) ? "开" : "关")
+                    .append("\n任务：").append(task)
+                    .append("\n结果：").append(stopped ? "被用户停止" : outcome).append('\n');
+            synchronized (lock) {
+                for (String n : notes) sb.append("用户消息：").append(n).append('\n');
+            }
+            sb.append(runLog);
+            if (runLog.length() == 0) for (String h : history) sb.append(h).append('\n');
+            String out = sb.length() > 40000 ? sb.substring(0, 2000) + "\n……（中间省略）……\n" + sb.substring(sb.length() - 36000) : sb.toString();
+            ctx.getSharedPreferences("cfg", 0).edit().putString("lastLog", out).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    void saveRoute() {
+        if (!Routes.enabled(ctx) || continuation) return;
+        if (!routeOk || route.length() == 0 || route.length() > 40) return;
+        Routes.put(ctx, task, route);
+        Bus.post(Bus.INFO, "已记住这次的操作路线（" + route.length() + " 步），下次同样的任务会更快");
+    }
+
+    // ===================== prompts =====================
+
+    /** One extra AI call (no screenshot) that summarises progress when the step budget runs out. */
+    String finalReport() {
+        try {
+            StringBuilder u = new StringBuilder();
+            u.append("【用户任务】\n").append(task).append("\n\n【已执行的操作】\n");
+            int from = Math.max(0, history.size() - 40);
+            for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
+            u.append("\n步数已经用完，不能再操作手机了。请根据上面的记录，用 done 动作给用户一段简短汇报："
+                    + "已经完成了什么、还没完成什么、用户自己需要检查或接着做什么。不要编造记录里没有的结果。");
+            JSONArray m = new JSONArray();
+            m.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
+            m.put(new JSONObject().put("role", "user").put("content", u.toString()));
+            JSONObject a = parse(LlmClient.chat(ctx, m));
+            if (a != null) {
+                String r = a.optString("answer", a.optString("text", ""));
+                if (r.length() == 0) {
+                    ArrayList<JSONObject> acts = actionsOf(a);
+                    for (JSONObject x : acts) if (x.has("answer")) r = x.optString("answer");
+                }
+                if (r.length() > 0) return r;
+            }
+        } catch (Exception ignored) {
+        }
+        StringBuilder sb = new StringBuilder("任务没有在步数内完成。最后几步：\n");
+        for (int i = Math.max(0, history.size() - 4); i < history.size(); i++) sb.append("· ").append(Ui.cut(history.get(i), 60)).append('\n');
+        return sb.toString().trim();
+    }
+
+    JSONArray buildMessages(AgentService.Screen sc, int step, int max) throws Exception {
+        JSONArray msgs = new JSONArray();
+        msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
+
+        StringBuilder u = new StringBuilder();
+        u.append("【用户任务】\n").append(task).append("\n\n");
+        synchronized (lock) {
+            if (!notes.isEmpty()) {
+                u.append("【用户后续消息】\n");
+                for (String n : notes) u.append("- ").append(n).append('\n');
+                u.append('\n');
+            }
+        }
+        u.append("【已执行的操作】\n");
+        if (history.isEmpty()) u.append("（还没有操作）\n");
+        int from = Math.max(0, history.size() - 25);
+        if (from > 0) u.append("（更早的 ").append(from).append(" 步已省略）\n");
+        for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
+        u.append('\n');
+        u.append("【当前状态】第 ").append(step).append(" 步（上限 ").append(max).append(" 步）\n");
+        if (max - step < 5)
+            u.append("⚠️ 只剩 ").append(max - step + 1).append(" 步了：优先完成最核心的目标；如果完成不了，用 done 告诉用户进展到哪一步、还差什么。\n");
+        u.append("前台应用：").append(sc.appLabel).append(" (").append(sc.pkg).append(")\n");
+        u.append("坐标空间：").append(sc.w).append("×").append(sc.h).append(" 像素\n");
+        if (sc.keyboardUp) u.append("输入状态：键盘已弹出，有输入框处于光标状态，可以直接用 type（不带 element）输入文字。\n");
+        if (sc.b64 == null) {
+            u.append(Prefs.sendShot(ctx) ? "本轮没有截图：" + sc.shotNote + "\n" : "本轮不发送截图，请只依据元素列表操作。\n");
+        }
+        String tips = AppTips.forPackage(sc.pkg);
+        if (tips.length() > 0) u.append("\n【这个应用的操作经验】\n").append(tips).append('\n');
+        String userTips = Prefs.userTips(ctx);
+        if (userTips.length() > 0) u.append("\n【用户提供的经验】\n").append(userTips).append('\n');
+        u.append("\n【屏幕元素】\n").append(sc.elements).append('\n');
+        u.append("请输出下一步的 JSON（能确定后续界面时可以连续给出多个动作）。");
+
+        JSONObject user = new JSONObject().put("role", "user");
+        if (sc.b64 != null) {
+            JSONArray content = new JSONArray();
+            content.put(new JSONObject().put("type", "text").put("text", u.toString()));
+            content.put(new JSONObject().put("type", "image_url")
+                    .put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + sc.b64)));
+            user.put("content", content);
+        } else {
+            user.put("content", u.toString());
+        }
+        msgs.put(user);
+        return msgs;
+    }
+
+    // ===================== helpers =====================
+
+    static JSONObject parse(String raw) {
+        if (raw == null) return null;
+        String s = raw;
+        int think = s.lastIndexOf("</think>");
+        if (think >= 0) s = s.substring(think + 8);
+        int a = s.indexOf('{'), b = s.lastIndexOf('}');
+        if (a < 0 || b <= a) return null;
+        try {
+            return new JSONObject(s.substring(a, b + 1));
+        } catch (Exception e) {
+            int depth = 0;
+            for (int i = a; i < s.length(); i++) {
+                char ch = s.charAt(i);
+                if (ch == '{') depth++;
+                else if (ch == '}' && --depth == 0) {
+                    try {
+                        return new JSONObject(s.substring(a, i + 1));
+                    } catch (Exception ignored) {
+                        return null;
+                    }
+                }
+            }
+            return null;
+        }
+    }
+
+    static String describe(JSONObject a, AgentService.Screen sc) {
+        String act = a.optString("action");
+        String target = "";
+        if (a.has("element")) {
+            int id = a.optInt("element", -1);
+            String line = lineFor(sc, id);
+            target = line.length() > 0 ? line : "#" + id;
+        } else if (a.has("label")) {
+            target = "「" + a.optString("label") + "」";
+        } else if (a.has("x")) {
+            target = "(" + a.optInt("x") + "," + a.optInt("y") + ")";
+        }
+        switch (act) {
+            case "tap":
+            case "click": return "点击 " + target;
+            case "long_press": return "长按 " + target;
+            case "set_value": return "把 " + target + " 设为 " + a.optString("value");
+            case "type": return "输入「" + Ui.cut(a.optString("text"), 30) + "」" + (a.optBoolean("enter") ? " 并回车" : "");
+            case "swipe": return "滑动";
+            case "scroll": return "滚动 " + a.optString("direction", "down");
+            case "open_app": return "打开应用「" + a.optString("name") + "」";
+            case "back": return "返回";
+            case "home": return "回到桌面";
+            case "recents": return "最近任务";
+            case "notifications": return "下拉通知栏";
+            case "wait": return "等待 " + a.optDouble("seconds", 2) + " 秒";
+            default: return act;
+        }
+    }
+
+    static boolean isVerification(AgentService.Screen sc) {
+        return sc.elements.toLowerCase(Locale.ROOT).matches(VERIFY_RE);
+    }
+
+    /** Rough screen identity: package + element labels/states (coordinates ignored). */
+    static String fingerprint(AgentService.Screen sc) {
+        StringBuilder sb = new StringBuilder(sc.pkg);
+        for (String line : sc.elements.split("\n")) {
+            int p = line.indexOf(" (");
+            int q = line.indexOf(')', p + 1);
+            sb.append(p > 0 && q > p ? line.substring(0, p) + line.substring(q + 1) : line).append('\n');
+        }
+        return String.valueOf(sb.toString().hashCode());
+    }
+
+    /** Raw label text of an element, or "" */
+    static String labelFor(AgentService.Screen sc, int id) {
+        String l = lineFor(sc, id);
+        if (l.startsWith("「") && l.endsWith("」")) return l.substring(1, l.length() - 1);
+        return "";
+    }
+
+    static String elementLine(AgentService.Screen sc, int id) {
+        String prefix = "[" + id + "] ";
+        for (String line : sc.elements.split("\n")) if (line.startsWith(prefix)) return line;
+        return "#" + id + "（不在列表中）";
+    }
+
+    static String lineFor(AgentService.Screen sc, int id) {
+        String prefix = "[" + id + "] ";
+        for (String line : sc.elements.split("\n")) {
+            if (line.startsWith(prefix)) {
+                int q1 = line.indexOf('"'), q2 = line.indexOf('"', q1 + 1);
+                if (q1 > 0 && q2 > q1) return "「" + line.substring(q1 + 1, q2) + "」";
+                return line.substring(prefix.length()).split(" ")[0];
+            }
+        }
+        return "";
+    }
+}
