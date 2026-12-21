@@ -507,6 +507,15 @@ public class AgentService extends AccessibilityService {
                     path.lineTo(p[0], p[1]);
                     return gesture(path, 900) ? "Долгое нажатие выполнено" : "Не удалось выполнить долгое нажатие";
                 }
+                case "hold": {
+                    float[] p = point(a, sc);
+                    if (p == null) return "Ошибка: для hold нужны координаты x/y или номер элемента";
+                    long ms = Math.max(100, Math.min(3000, a.optLong("ms", 1000)));
+                    Path path = new Path();
+                    path.moveTo(p[0], p[1]);
+                    path.lineTo(p[0], p[1]);
+                    return gesture(path, ms) ? "Удержание выполнено (" + ms + " мс)" : "Не удалось удерживать нажатие";
+                }
                 case "type":
                     return typeText(a, sc);
                 case "set_value":
