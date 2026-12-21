@@ -8,7 +8,7 @@ public class Prefs {
     /** name, base URL, note */
     public static final String[][] PROVIDERS = {
             {"Свой / локальная модель", "", "Любой сервис с совместимым API OpenAI, например Ollama в локальной сети."},
-            {"OpenAI", "https://api.openai.com/v1", "模型名填一个能看图的模型。"},
+            {"OpenAI", "https://api.openai.com/v1", "Укажите модель OpenAI с поддержкой изображений."},
             {"Anthropic Claude", "https://api.anthropic.com/v1", "走 Claude 的 OpenAI 兼容接口，模型名填 Claude 模型 ID。"},
             {"Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "走 Gemini 的 OpenAI 兼容接口。"},
             {"通义千问 · 阿里云百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1", "Выберите модель Qwen с поддержкой изображений."},
