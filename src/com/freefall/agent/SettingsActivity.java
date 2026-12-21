@@ -72,11 +72,11 @@ public class SettingsActivity extends Activity {
         root.addView(baseUrl);
 
         root.addView(label("API Key"));
-        apiKey = field("sk-…（本地模型可留空）", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        apiKey = field("Вставьте ключ выбранного сервиса", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         root.addView(apiKey);
 
         root.addView(label("Название модели"));
-        model = field("在平台文档里找一个支持图片输入的Название модели", InputType.TYPE_CLASS_TEXT);
+        model = field("Например: gemini-2.5-flash", InputType.TYPE_CLASS_TEXT);
         root.addView(model);
 
         shot = toggle("Отправлять снимки экрана ИИ (точнее, но может быть дороже)");
@@ -235,7 +235,7 @@ public class SettingsActivity extends Activity {
 
     void updateRoutesText() {
         int n = Routes.count(this);
-        clearRoutes.setText(n == 0 ? "Сохранённых маршрутов пока нет" : "清除已记住的 " + n + " 条路线（界面改版或路线出错时用）");
+        clearRoutes.setText(n == 0 ? "Сохранённых маршрутов пока нет" : "Удалить сохранённые маршруты: " + n + " (если интерфейс изменился или маршруты работают неправильно)");
         clearRoutes.setTextColor(n == 0 ? Ui.SUB : Ui.ACCENT);
     }
 
@@ -262,7 +262,7 @@ public class SettingsActivity extends Activity {
     void testConnection() {
         if (!Prefs.configured(this)) {
             testResult.setTextColor(Ui.AMBER);
-            testResult.setText("请先填写接口地址和Название модели。");
+            testResult.setText("Сначала укажите адрес API и название модели.");
             return;
         }
         testResult.setTextColor(Ui.SUB);
