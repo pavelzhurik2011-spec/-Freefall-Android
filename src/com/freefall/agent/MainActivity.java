@@ -711,31 +711,12 @@ public class MainActivity extends Activity implements Bus.Listener {
     static final int REQ_MIC_TALK = 8, REQ_MIC_WAKE = 9;
 
     void toggleWake() {
-        if (WakeService.isRunning()) {
-            Prefs.setWakeEnabled(this, false);
-            WakeService.stop(this);
-            Toast.makeText(this, "语音唤醒已关闭", Toast.LENGTH_SHORT).show();
-            refresh();
-            return;
-        }
-        java.util.ArrayList<String> need = new java.util.ArrayList<String>();
-        if (!Voice.hasMicPermission(this)) need.add(android.Manifest.permission.RECORD_AUDIO);
-        if (android.os.Build.VERSION.SDK_INT >= 33
-                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
-            need.add("android.permission.POST_NOTIFICATIONS");
-        if (!need.isEmpty()) {
-            requestPermissions(need.toArray(new String[0]), REQ_MIC_WAKE);
-            return;
-        }
-        Prefs.setWakeEnabled(this, true);
-        WakeService.start(this);
-        Bus.post(Bus.INFO, "语音唤醒已打开：说「" + SpeechCore.WAKE_WORD + "」，听到“嘀”一声后说出要做的事。第一次需要约 10 秒准备语音模型。");
-        statusTv.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                refresh();
-            }
-        }, 1500);
+        Toast.makeText(this,
+                "Постоянное пробуждение голосом пока отключено: исходная модель поддерживает китайский. Русские команды доступны через кнопку микрофона.",
+                Toast.LENGTH_LONG).show();
+        Prefs.setWakeEnabled(this, false);
+        if (WakeService.isRunning()) WakeService.stop(this);
+        refresh();
     }
 
     @Override
