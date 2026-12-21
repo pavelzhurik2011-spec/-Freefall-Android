@@ -18,12 +18,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y aapt android-framework-res android-sdk-platform-23 dalvik-exchange apksigner zipalign default-jdk curl bzip2
       - name: Download speech models and native libraries
-        run: ./scripts/fetch_speech_assets.sh
+        run: bash ./scripts/fetch_speech_assets.sh
       - name: Build APK
         env:
           VER: "0.3.1-ru"
           VC: "31"
-        run: ./build.sh
+        run: bash ./build.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
