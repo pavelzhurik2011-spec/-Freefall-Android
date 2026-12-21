@@ -10,7 +10,7 @@ public class Prefs {
             {"Свой / локальная модель", "", "Любой сервис с совместимым API OpenAI, например Ollama в локальной сети."},
             {"OpenAI", "https://api.openai.com/v1", "Укажите модель OpenAI с поддержкой изображений."},
             {"Anthropic Claude", "https://api.anthropic.com/v1", "Укажите идентификатор модели Claude и совместимый API-адрес."},
-            {"Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "Используется совместимый с OpenAI интерфейс Gemini."},
+            {"Google Gemini (есть бесплатный лимит)", "https://generativelanguage.googleapis.com/v1beta/openai", "Бесплатный тариф Gemini API доступен при соблюдении лимитов аккаунта. Нужен ключ Google AI Studio; безлимитной бесплатной работы нет."},
             {"Qwen · Alibaba Cloud", "https://dashscope.aliyuncs.com/compatible-mode/v1", "Выберите модель Qwen с поддержкой изображений."},
             {"Doubao · Volcano Engine", "https://ark.cn-beijing.volces.com/api/v3", "Укажите ID модели или точки доступа с поддержкой изображений."},
             {"Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "Выберите модель GLM с поддержкой изображений."},
@@ -21,17 +21,18 @@ public class Prefs {
 
     /** Default model to fill in when the provider is picked (empty = user fills it). */
     public static String defaultModel(int provider) {
-        return PROVIDERS[provider][0].startsWith("DeepSeek") ? "deepseek-flash" : "";
+        if (PROVIDERS[provider][0].startsWith("Google Gemini")) return "gemini-3.8-flash";
+        return "";
     }
 
     static SharedPreferences p(Context c) {
         return c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
     }
 
-    public static int provider(Context c) { return p(c).getInt("provider", 0); }
-    public static String baseUrl(Context c) { return p(c).getString("baseUrl", ""); }
+    public static int provider(Context c) { return p(c).getInt("provider", 3); }
+    public static String baseUrl(Context c) { return p(c).getString("baseUrl", "https://generativelanguage.googleapis.com/v1beta/openai"); }
     public static String apiKey(Context c) { return p(c).getString("apiKey", ""); }
-    public static String model(Context c) { return p(c).getString("model", ""); }
+    public static String model(Context c) { return p(c).getString("model", "gemini-3.8-flash"); }
     public static boolean sendShot(Context c) { return p(c).getBoolean("shot", true); }
     public static boolean tts(Context c) { return p(c).getBoolean("tts", false); }
     public static int maxSteps(Context c) { return p(c).getInt("maxSteps", 30); }
