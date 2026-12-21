@@ -37,9 +37,20 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Fix Java compatibility
+        run: |
+          cat > /tmp/force-jvm.gradle <<'EOF'
+          allprojects {
+              tasks.withType(JavaCompile).configureEach {
+                  sourceCompatibility = '17'
+                  targetCompatibility = '17'
+              }
+          }
+          EOF
+
       - name: Build APK
         working-directory: Freefall-Android
-        run: gradle assembleDebug
+        run: gradle -I /tmp/force-jvm.gradle assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
