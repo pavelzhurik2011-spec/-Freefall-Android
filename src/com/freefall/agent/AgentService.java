@@ -269,7 +269,7 @@ public class AgentService extends AccessibilityService {
             try {
                 full = capture();
             } catch (Exception e) {
-                sc.shotNote = "截图失败：" + e.getMessage();
+                sc.shotNote = "Не удалось сделать снимок экрана: " + e.getMessage();
             } finally {
                 setOverlayVisible(true);
             }
@@ -325,7 +325,7 @@ public class AgentService extends AccessibilityService {
                             hbClass.getMethod("close").invoke(hb);
                             out[0] = soft;
                         } catch (Throwable t) {
-                            out[0] = new Exception("处理截图出错 " + t);
+                            out[0] = new Exception("Ошибка обработки снимка экрана: " + t);
                         }
                     } else if (n.equals("onFailure")) {
                         out[0] = Integer.valueOf(args != null && args.length > 0 ? ((Number) args[0]).intValue() : -1);
@@ -343,7 +343,7 @@ public class AgentService extends AccessibilityService {
             Method m = AccessibilityService.class.getMethod("takeScreenshot", int.class, Executor.class, cbClass);
             m.invoke(this, 0, direct, cb);
             if (!latch.await(6, TimeUnit.SECONDS)) {
-                last = new Exception("截图超时");
+                last = new Exception("Истекло время ожидания снимка экрана");
                 continue;
             }
             if (out[0] instanceof Bitmap) return (Bitmap) out[0];
@@ -351,15 +351,15 @@ public class AgentService extends AccessibilityService {
                 int code = (Integer) out[0];
                 if (code == 3) { // interval too short
                     sleep(450);
-                    last = new Exception("截图太频繁");
+                    last = new Exception("Слишком частые запросы снимка экрана");
                     continue;
                 }
-                if (code == 5) throw new Exception("当前页面禁止截图（安全页面，如支付/密码）");
-                throw new Exception("系统拒绝截图，错误码 " + code);
+                if (code == 5) throw new Exception("Эта страница запрещает снимки экрана (например, оплата или ввод пароля)");
+                throw new Exception("Система отклонила снимок экрана, код ошибки " + code);
             }
             if (out[0] instanceof Exception) throw (Exception) out[0];
         }
-        throw last != null ? last : new Exception("截图失败");
+        throw last != null ? last : new Exception("Не удалось сделать снимок экрана");
     }
 
     void dumpNodes(Screen sc) {
@@ -376,7 +376,7 @@ public class AgentService extends AccessibilityService {
             }
         }
         if (root == null) {
-            sc.elements = "（读取不到界面元素，请依靠截图）";
+            sc.elements = "(Не удалось прочитать элементы интерфейса — используйте снимок экрана)";
             return;
         }
         CharSequence pk = root.getPackageName();
@@ -384,7 +384,7 @@ public class AgentService extends AccessibilityService {
         sc.appLabel = labelOf(sc.pkg);
         StringBuilder sb = new StringBuilder();
         walk(root, sc, sb, 0, false);
-        if (sc.els.isEmpty()) sb.append("（没有可识别的元素，请依靠截图）");
+        if (sc.els.isEmpty()) sb.append("(Нет распознаваемых элементов — используйте снимок экрана)");
         sc.elements = sb.toString();
     }
 
@@ -419,15 +419,15 @@ public class AgentService extends AccessibilityService {
             if (lbl.length() > 0) sb.append(" \"").append(lbl).append('"');
             sb.append(" (").append(cx).append(',').append(cy).append(')');
             StringBuilder f = new StringBuilder();
-            if (clickable) f.append("可点 ");
-            if (edit) f.append("输入框 ");
-            if (scroll) f.append("可滚动 ");
-            if (check) f.append(n.isChecked() ? "已勾选 " : "未勾选 ");
-            if (range != null) f.append("滑块 当前值=").append(fmt(range.getCurrent()))
-                    .append(" 范围=").append(fmt(range.getMin())).append('~').append(fmt(range.getMax())).append(' ');
-            if (n.isSelected()) f.append("已选中 ");
-            if (n.isFocused()) f.append("焦点 ");
-            if (!n.isEnabled()) f.append("不可用 ");
+            if (clickable) f.append("Можно нажать ");
+            if (edit) f.append("Поле ввода ");
+            if (scroll) f.append("Можно прокручивать ");
+            if (check) f.append(n.isChecked() ? "Отмечено " : "Не отмечено ");
+            if (range != null) f.append("Ползунок, значение=").append(fmt(range.getCurrent()))
+                    .append(" диапазон=").append(fmt(range.getMin())).append('~').append(fmt(range.getMax())).append(' ');
+            if (n.isSelected()) f.append("Выбрано ");
+            if (n.isFocused()) f.append("В фокусе ");
+            if (!n.isEnabled()) f.append("Недоступно ");
             if (f.length() > 0) sb.append(" [").append(f.toString().trim()).append(']');
             sb.append('\n');
             labeledHere = clickable && lbl.length() > 0;
@@ -490,20 +490,20 @@ public class AgentService extends AccessibilityService {
                 case "tap":
                 case "click": {
                     float[] p = point(a, sc);
-                    if (p == null) return "失败：缺少 element 编号或 x/y 坐标";
-                    if (tap(p[0], p[1])) return "已点击";
+                    if (p == null) return "Ошибка: нет номера элемента или координат x/y";
+                    if (tap(p[0], p[1])) return "Нажато";
                     El e = sc.find(a.optInt("element", -1));
                     if (e != null && e.node != null && e.node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                        return "已点击（无障碍点击）";
-                    return "点击失败";
+                        return "Нажато через спец. возможности";
+                    return "Не удалось нажать";
                 }
                 case "long_press": {
                     float[] p = point(a, sc);
-                    if (p == null) return "失败：缺少 element 编号或 x/y 坐标";
+                    if (p == null) return "Ошибка: нет номера элемента или координат x/y";
                     Path path = new Path();
                     path.moveTo(p[0], p[1]);
                     path.lineTo(p[0], p[1]);
-                    return gesture(path, 900) ? "已长按" : "长按失败";
+                    return gesture(path, 900) ? "Долгое нажатие выполнено" : "Не удалось выполнить долгое нажатие";
                 }
                 case "type":
                     return typeText(a, sc);
@@ -514,30 +514,30 @@ public class AgentService extends AccessibilityService {
                     float x1 = clampX(a.optDouble("x1", 0) / s, sc), y1 = clampY(a.optDouble("y1", 0) / s, sc);
                     float x2 = clampX(a.optDouble("x2", 0) / s, sc), y2 = clampY(a.optDouble("y2", 0) / s, sc);
                     long ms = Math.max(80, Math.min(3000, a.optLong("ms", 350)));
-                    return swipe(x1, y1, x2, y2, ms) ? "已滑动" : "滑动失败";
+                    return swipe(x1, y1, x2, y2, ms) ? "Проведено свайпом" : "Не удалось выполнить свайп";
                 }
                 case "scroll":
                     return scroll(a, sc);
                 case "open_app":
                     return openApp(a.optString("name", a.optString("app", "")));
                 case "back":
-                    return performGlobalAction(GLOBAL_ACTION_BACK) ? "已返回" : "返回失败";
+                    return performGlobalAction(GLOBAL_ACTION_BACK) ? "Возврат выполнен" : "Не удалось вернуться";
                 case "home":
-                    return performGlobalAction(GLOBAL_ACTION_HOME) ? "已回到桌面" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_HOME) ? "Открыт главный экран" : "失败";
                 case "recents":
-                    return performGlobalAction(GLOBAL_ACTION_RECENTS) ? "已打开最近任务" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_RECENTS) ? "Открыт список последних приложений" : "失败";
                 case "notifications":
-                    return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ? "已下拉通知栏" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ? "Открыта панель уведомлений" : "失败";
                 case "wait": {
                     double sec = Math.max(0.5, Math.min(10, a.optDouble("seconds", 2)));
                     sleep((long) (sec * 1000));
                     return "已等待 " + sec + " 秒";
                 }
                 default:
-                    return "未知动作：" + act;
+                    return "Неизвестное действие: " + act;
             }
         } catch (Exception e) {
-            return "执行出错：" + e.getMessage();
+            return "Ошибка выполнения: " + e.getMessage();
         }
     }
 
@@ -628,15 +628,15 @@ public class AgentService extends AccessibilityService {
                 dir = "down";
                 ok = swipe(cx, cy + dy, cx, cy - dy, 400);
         }
-        return ok ? "已滚动（" + dir + "）" : "滚动失败";
+        return ok ? "Прокрутка выполнена (" + dir + "）" : "Не удалось прокрутить";
     }
 
     /** Set a slider/SeekBar to a value: accessibility SET_PROGRESS first, else drag to the proportional position. */
     String setValue(JSONObject a, Screen sc) {
         El e = sc.find(a.optInt("element", -1));
-        if (e == null || e.node == null) return "失败：set_value 需要滑块的 element 编号";
+        if (e == null || e.node == null) return "Ошибка: set_value требует номер элемента-ползунка";
         double target = a.optDouble("value", Double.NaN);
-        if (Double.isNaN(target)) return "失败：缺少 value";
+        if (Double.isNaN(target)) return "Ошибка: не указано значение";
         e.node.refresh();
         AccessibilityNodeInfo.RangeInfo ri = e.node.getRangeInfo();
         try {
@@ -648,11 +648,11 @@ public class AgentService extends AccessibilityService {
                 sleep(300);
                 e.node.refresh();
                 AccessibilityNodeInfo.RangeInfo after = e.node.getRangeInfo();
-                return "已设为 " + fmt((float) target) + (after != null ? "（现在的值=" + fmt(after.getCurrent()) + "）" : "");
+                return "Установлено значение " + fmt((float) target) + (after != null ? "（现在的值=" + fmt(after.getCurrent()) + "）" : "");
             }
         } catch (Throwable ignored) {
         }
-        if (ri == null || ri.getMax() <= ri.getMin()) return "失败：这个控件不支持直接设值，请用 swipe 拖动";
+        if (ri == null || ri.getMax() <= ri.getMin()) return "Ошибка: этому элементу нельзя задать значение напрямую — используйте свайп";
         float frac = (float) Math.max(0, Math.min(1, (target - ri.getMin()) / (ri.getMax() - ri.getMin())));
         Rect r = e.r;
         boolean vertical = r.height() > r.width();
@@ -661,12 +661,12 @@ public class AgentService extends AccessibilityService {
         boolean ok = vertical
                 ? tap(r.exactCenterX(), r.bottom - f * r.height())
                 : tap(r.left + f * r.width(), r.exactCenterY());
-        return ok ? "已点击滑块的 " + Math.round(frac * 100) + "% 位置" : "设值失败";
+        return ok ? "Нажато滑块的 " + Math.round(frac * 100) + "% 位置" : "Не удалось установить значение";
     }
 
     String typeText(JSONObject a, Screen sc) {
         String text = a.optString("text", "");
-        if (text.length() == 0) return "失败：没有要输入的文字";
+        if (text.length() == 0) return "Ошибка: нечего вводить";
         AccessibilityNodeInfo target = null;
         El e = a.has("element") ? sc.find(a.optInt("element", -1)) : null;
         if (e != null && e.node != null) {
@@ -685,12 +685,12 @@ public class AgentService extends AccessibilityService {
             if (imeCommit(text)) {
                 sleep(300);
                 String around = imeSurrounding();
-                String r = "已输入「" + Ui.cut(text, 30) + "」（键盘方式输入；这个应用的输入框识别不到，请在截图里确认文字已出现）";
-                if (around != null && around.contains(text)) r = "已输入「" + Ui.cut(text, 30) + "」（键盘方式输入，已核实）";
-                if (a.optBoolean("enter", false)) r += imeKeyEnter() ? "，并按了回车" : "";
+                String r = "Введено «" + Ui.cut(text, 30) + "» (ввод с клавиатуры; проверьте по снимку экрана, что текст появился)";
+                if (around != null && around.contains(text)) r = "Введено «" + Ui.cut(text, 30) + "» (ввод с клавиатуры подтверждён)";
+                if (a.optBoolean("enter", false)) r += imeKeyEnter() ? " и нажата клавиша Enter" : "";
                 return r;
             }
-            return "失败：没有找到输入框，键盘也没有弹出。如果看到「按住 说话」，先点它旁边的键盘图标切换成文字输入；否则先点一下输入框，等键盘弹出后再用 type";
+            return "Ошибка: поле ввода не найдено и клавиатура не открылась. 如果看到「按住 说话」，先点它旁边的键盘图标切换成文字输入；否则先点一下输入框，等键盘弹出后再用 type";
         }
 
         // Give it real focus (some apps such as WeChat only accept input once the keyboard is up).
@@ -714,10 +714,10 @@ public class AgentService extends AccessibilityService {
             sleep(300);
             String around = imeSurrounding();
             if (contains(target, text) || (around != null && around.contains(text))) {
-                how = "键盘方式输入";
+                how = "ввод с клавиатуры";
             } else if (around == null && !hasText(target)) {
                 unverified = true; // the app hides the field's content from accessibility; can't check
-                how = "键盘方式输入";
+                how = "ввод с клавиатуры";
             }
         }
 
@@ -727,7 +727,7 @@ public class AgentService extends AccessibilityService {
             args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
             target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
             sleep(250);
-            if (contains(target, text)) how = "直接输入";
+            if (contains(target, text)) how = "прямой ввод";
         }
 
         // 3) clipboard + PASTE
@@ -744,18 +744,18 @@ public class AgentService extends AccessibilityService {
             }
             target.performAction(AccessibilityNodeInfo.ACTION_PASTE);
             sleep(350);
-            if (contains(target, text)) how = "粘贴";
+            if (contains(target, text)) how = "вставка";
         }
         if (how == null) {
-            return "失败：这个输入框不接受自动输入。文字「" + Ui.cut(text, 20)
-                    + "」已复制到剪贴板：请长按输入框，在弹出的菜单里点「粘贴」";
+            return "Ошибка: поле не принимает автоматический ввод. Текст «" + Ui.cut(text, 20)
+                    + "」已复制到剪贴板：请长按输入框，在弹出的菜单里点「вставка」";
         }
         String r = unverified
-                ? "已输入「" + Ui.cut(text, 30) + "」（" + how + "；这个应用不让读取输入框内容，请在截图里确认文字已出现）"
-                : "已输入「" + Ui.cut(text, 30) + "」（" + how + "，已核实输入框里有这段文字）";
+                ? "Введено «" + Ui.cut(text, 30) + "» (" + how + "；这个应用不让读取输入框内容，请在截图里确认文字已出现）"
+                : "Введено «" + Ui.cut(text, 30) + "» (" + how + "; текст проверен в поле ввода)";
         if (a.optBoolean("enter", false)) {
             sleep(250);
-            r += (imeEnter(target) || imeKeyEnter()) ? "，并按了回车/搜索" : "，但按回车失败，请点击页面上的发送/搜索按钮";
+            r += (imeEnter(target) || imeKeyEnter()) ? " и нажата клавиша Enter/搜索" : "; Enter не сработал — нажмите кнопку отправки/поиска на экране";
         }
         return r;
     }
@@ -908,7 +908,7 @@ public class AgentService extends AccessibilityService {
     };
 
     String openApp(String name) {
-        if (name == null || name.trim().length() == 0) return "失败：没有给出应用名称";
+        if (name == null || name.trim().length() == 0) return "Ошибка: не указано название приложения";
         String q = name.trim().toLowerCase(Locale.ROOT);
         String alt = null;
         for (String[] al : ALIASES) if (al[0].equals(q)) alt = al[1].toLowerCase(Locale.ROOT);
@@ -927,7 +927,7 @@ public class AgentService extends AccessibilityService {
                 best = ri;
             }
         }
-        if (best == null) return "没找到应用「" + name + "」。手机上的应用有：" + names;
+        if (best == null) return "Не найдено приложение «" + name + "». Установленные приложения: " + names;
         Intent li = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
                 .setClassName(best.activityInfo.packageName, best.activityInfo.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
@@ -942,9 +942,9 @@ public class AgentService extends AccessibilityService {
         }
         if (up) {
             waitForIdle(200, 400, 2500);
-            return "已打开「" + best.loadLabel(pm) + "」";
+            return "Открыто «" + best.loadLabel(pm) + "」";
         }
-        return "已尝试打开「" + best.loadLabel(pm) + "」（如果下一步屏幕没变，可能被系统拦截，可改用回到桌面再点图标）";
+        return "已尝试打开「" + best.loadLabel(pm) + "» (如果下一步屏幕没变，可能被系统拦截，可改用回到桌面再点图标）";
     }
 
     static int score(String label, String pkg, String q) {
@@ -1016,7 +1016,7 @@ public class AgentService extends AccessibilityService {
             @Override
             public void onClick(View v) {
                 Agent.stopAll();
-                ovText.setText("已停止");
+                ovText.setText("Остановлено");
                 hideOverlayLater(1200);
             }
         });
@@ -1091,8 +1091,8 @@ public class AgentService extends AccessibilityService {
             public void run() {
                 ensureOverlay();
                 if (ov == null) return;
-                ovText.setText("需要你回复：" + q);
-                ovOpen.setText("去回复");
+                ovText.setText("Нужен ваш ответ: " + q);
+                ovOpen.setText("Ответить");
                 ovOpen.setBackground(Ui.round(Ui.ACCENT, Ui.dp(AgentService.this, 20)));
             }
         });
