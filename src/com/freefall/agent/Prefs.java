@@ -9,14 +9,14 @@ public class Prefs {
     public static final String[][] PROVIDERS = {
             {"Свой / локальная модель", "", "Любой сервис с совместимым API OpenAI, например Ollama в локальной сети."},
             {"OpenAI", "https://api.openai.com/v1", "Укажите модель OpenAI с поддержкой изображений."},
-            {"Anthropic Claude", "https://api.anthropic.com/v1", "走 Claude 的 OpenAI 兼容接口，模型名填 Claude 模型 ID。"},
-            {"Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "走 Gemini 的 OpenAI 兼容接口。"},
-            {"通义千问 · 阿里云百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1", "Выберите модель Qwen с поддержкой изображений."},
-            {"豆包 · 火山方舟", "https://ark.cn-beijing.volces.com/api/v3", "Укажите ID модели или точки доступа с поддержкой изображений."},
-            {"智谱 GLM", "https://open.bigmodel.cn/api/paas/v4", "Выберите модель GLM с поддержкой изображений."},
-            {"Kimi · 月之暗面", "https://api.moonshot.cn/v1", "Выберите модель Kimi с поддержкой изображений. При необходимости отключите отправку снимков экрана."},
+            {"Anthropic Claude", "https://api.anthropic.com/v1", "Укажите идентификатор модели Claude и совместимый API-адрес."},
+            {"Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "Используется совместимый с OpenAI интерфейс Gemini."},
+            {"Qwen · Alibaba Cloud", "https://dashscope.aliyuncs.com/compatible-mode/v1", "Выберите модель Qwen с поддержкой изображений."},
+            {"Doubao · Volcano Engine", "https://ark.cn-beijing.volces.com/api/v3", "Укажите ID модели или точки доступа с поддержкой изображений."},
+            {"Zhipu GLM", "https://open.bigmodel.cn/api/paas/v4", "Выберите модель GLM с поддержкой изображений."},
+            {"Kimi", "https://api.moonshot.cn/v1", "Выберите модель Kimi с поддержкой изображений. При необходимости отключите отправку снимков экрана."},
             {"DeepSeek", "https://api.deepseek.com/v1", "Укажите модель DeepSeek с поддержкой изображений. Если она не принимает изображения, отключите отправку снимков экрана."},
-            {"OpenRouter（一个 Key 用多家）", "https://openrouter.ai/api/v1", "模型名形如 厂商/模型，选支持图片输入的。支持在首页查看余额。"},
+            {"OpenRouter", "https://openrouter.ai/api/v1", "Укажите имя модели в формате провайдер/модель."},
     };
 
     /** Default model to fill in when the provider is picked (empty = user fills it). */
