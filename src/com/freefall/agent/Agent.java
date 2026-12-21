@@ -19,7 +19,7 @@ public class Agent implements Runnable {
     static volatile Agent current;
     static volatile Agent lastIncomplete;
 
-    static final int MAX_BATCH = 3;
+    static final int MAX_BATCH = 5;
 
     static final String SYSTEM_PROMPT =
             "Ты — FreeFall, ИИ-помощник на Android. Всегда общайся с пользователем на русском языке. Ты видишь экран телефона и можешь нажимать, прокручивать, вводить текст и открывать приложения. Выполняй только запрошенную задачу. Отвечай естественно, кратко и живым русским языком, без канцелярита.\n"
@@ -501,16 +501,12 @@ public class Agent implements Runnable {
 
         boolean changed = true;
         if (tapLike) {
-            // wait only until the screen settles, then catch short-lived toasts and notice missed taps
-            s.waitForIdle(120, 250, 1500);
+            // Keep the action loop responsive. The next agent turn receives a fresh screenshot
+            // and verifies canvas/game taps visually; accessibility text alone is not enough.
+            s.waitForIdle(100, 160, 650);
             StringBuilder seen = new StringBuilder();
             HashSet<String> after = s.visibleTexts();
             changed = !after.equals(before);
-            if (!changed) {
-                s.waitForIdle(300, 250, 900);
-                after = s.visibleTexts();
-                changed = !after.equals(before);
-            }
             after.removeAll(before);
             if (after.size() <= 4) {
                 for (String t : after) {
@@ -533,18 +529,10 @@ public class Agent implements Runnable {
                     commitStep.remove(elLabel);
                 } else if (c0 != null) commitCount.put(elLabel, c0 - 1);
                 result += "；⚠️ 点击后屏幕完全没有变化，可能没点中。确认没有反应的话可以马上再点一次";
-            } else if (!changed && a.has("element")) {
-                String retry = s.clickNode(sc.find(a.optInt("element", -1)));
-                if (retry != null) {
-                    s.waitForIdle(250, 250, 1200);
-                    changed = !s.visibleTexts().equals(before);
-                    result += changed ? "；第一次点击没反应，已改用无障碍点击，屏幕有变化了"
-                            : "；⚠️ 点了两次屏幕都没有变化，换一个元素或位置试试";
-                } else {
-                    result += "；⚠️ 点击后屏幕没有变化，可能没点中";
-                }
             } else if (!changed) {
-                result += "；⚠️ 点击后屏幕没有变化，可能没点中";
+                // Never issue a blind second tap: in games and toggle controls it may
+                // trigger the action twice. The next turn must inspect a fresh screenshot.
+                result += "；⚠️ Изменение не подтверждено по тексту интерфейса; проверь свежий снимок экрана";
             }
             if (seen.length() > 0) {
                 String sn = Ui.cut(seen.toString(), 120);
