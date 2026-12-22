@@ -75,7 +75,9 @@ public class Agent implements Runnable {
           + "21. Используй пакет actions только для шагов с предсказуемым интерфейсом. Для смены экрана, динамичной игры, прокрутки с неизвестным результатом или появления диалога останови пакет и осмотри экран заново.\\n"
           + "22. Если задача большая, выполняй её по этапам и периодически проверяй прогресс; не завершайся только потому, что закончился один экран или один этап. Если лимит шагов близок, честно сообщи текущий прогресс и что осталось.\\n"
           + "23. Для игр помогай с исследованием, перемещением, сбором ресурсов, инвентарём, крафтом и строительством; не автоматизируй атаки на других игроков.\\n"
-          + "24. Если модель вернула неполный или невалидный JSON, не пытайся угадывать действие — верни корректный JSON в следующем ответе.";
+          + "24. Если модель вернула неполный или невалидный JSON, не пытайся угадывать действие — верни корректный JSON в следующем ответе.\\n"
+          + "25. Не выбирай длинные ожидания без причины: wait обычно 0.5–2 секунды, максимум 3 секунды за один вызов. Если экран уже изменился или загрузился, сразу продолжай.\\n"
+          + "26. Используй накопленный опыт только как подсказку, а не как замену текущему экрану. Если прошлый способ часто не срабатывал, выбери другой; если часто срабатывал — предпочти его только при похожем состоянии.";
 
     static final String[] COMMIT_WORDS = {"加入购物车", "加购", "立即购买", "购买", "提交订单", "下单", "支付", "付款",
             "发送", "发布", "评论", "关注", "点赞", "收藏", "删除", "add to cart", "add to bag", "buy", "submit", "send", "post", "pay"};
@@ -565,7 +567,8 @@ public class Agent implements Runnable {
         if (tapLike) {
             // Keep the action loop responsive. The next agent turn receives a fresh screenshot
             // and verifies canvas/game taps visually; accessibility text alone is not enough.
-            s.waitForIdle(100, 160, 650);
+            if (AppTips.isGameTask(task)) s.waitForIdle(60, 90, 260);
+            else s.waitForIdle(100, 160, 650);
             StringBuilder seen = new StringBuilder();
             if (visualOnly) {
                 // Canvas/OpenGL games expose no useful accessibility text. Advance to a fresh
@@ -625,6 +628,10 @@ public class Agent implements Runnable {
         boolean failed = result.startsWith("失败") || result.contains("失败") || result.startsWith("执行出错")
                 || result.startsWith("没找到") || result.startsWith("未知动作");
         if (failed) Bus.post(Bus.INFO, Ui.cut(result, 120));
+        boolean learnedSuccess = !failed && changed
+                && !result.toLowerCase(Locale.ROOT).contains("не удалось")
+                && !result.toLowerCase(Locale.ROOT).startsWith("ошибка");
+        ExperienceMemory.record(ctx, sc.pkg, act, learnedSuccess);
         if (failed || !changed) return FAIL;
         if (routeEntry != null) route.put(routeEntry);
         return OK;
@@ -807,6 +814,8 @@ public class Agent implements Runnable {
         if (tips.length() > 0) u.append("\n【Опыт для текущего приложения】\n").append(tips).append('\n');
         String userTips = Prefs.userTips(ctx);
         if (userTips.length() > 0) u.append("\n【Подсказки пользователя】\n").append(userTips).append('\n');
+        String learned = ExperienceMemory.hints(ctx, sc.pkg);
+        if (learned.length() > 0) u.append("\n【Накопленный опыт FreeFall для этого приложения】\n").append(learned).append('\n');
         u.append("\n【Элементы экрана】\n").append(sc.elements).append('\n');
         u.append("Верни JSON со следующим действием. Если следующие экраны предсказуемы, можно объединить несколько действий.");
 

@@ -2,6 +2,8 @@ name: Build Russian FreeFall APK
 # Rebuild after Russian app-launch and localization fixes
 on:
   push:
+    branches: [main, "feature/**"]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 permissions:
