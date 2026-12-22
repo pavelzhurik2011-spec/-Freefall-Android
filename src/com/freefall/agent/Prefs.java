@@ -17,12 +17,14 @@ public class Prefs {
             {"Kimi", "https://api.moonshot.cn/v1", "Выберите модель Kimi с поддержкой изображений. При необходимости отключите отправку снимков экрана."},
             {"DeepSeek", "https://api.deepseek.com/v1", "Укажите модель DeepSeek с поддержкой изображений. Если она не принимает изображения, отключите отправку снимков экрана."},
             {"OpenRouter", "https://openrouter.ai/api/v1", "Укажите имя модели в формате провайдер/модель."},
+            {"ChatGPT (Codex через Termux)", "http://127.0.0.1:8765", "Использует ваш вход ChatGPT через Codex CLI в Termux. Сначала запустите локальный мост командой из файла termux-bridge/README-RU.md. API Key не нужен."},
     };
 
     /** Default model to fill in when the provider is picked (empty = user fills it). */
     public static String defaultModel(int provider) {
         if (PROVIDERS[provider][0].startsWith("Google Gemini")) return "gemini-2.5-flash";
         if (PROVIDERS[provider][0].startsWith("QwenCloud")) return "qwen4-max";
+        if (PROVIDERS[provider][0].startsWith("ChatGPT")) return "default";
         return "";
     }
 
