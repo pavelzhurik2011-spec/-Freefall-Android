@@ -918,6 +918,28 @@ public class AgentService extends AccessibilityService {
             {"油管", "youtube"}, {"浏览器", "浏览器"}, {"相机", "相机"}, {"商店", "应用商店"},
     };
 
+    /** Launch Android's system Settings directly without asking the model to find its icon. */
+    public String openSystemSettings() {
+        try {
+            Intent i = new Intent(android.provider.Settings.ACTION_SETTINGS);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            long until = android.os.SystemClock.uptimeMillis() + 2500;
+            while (android.os.SystemClock.uptimeMillis() < until) {
+                sleep(100);
+                AccessibilityNodeInfo r = getRootInActiveWindow();
+                if (r != null) {
+                    String pkg = String.valueOf(r.getPackageName());
+                    if (pkg.equals("com.android.settings")) return "Открыты системные настройки";
+                }
+            }
+            // Some Android skins use a different package; the launch intent was still accepted.
+            return "Открыты системные настройки (проверьте экран)";
+        } catch (Throwable t) {
+            return "Не удалось открыть системные настройки: " + Ui.cut(String.valueOf(t.getMessage()), 120);
+        }
+    }
+
     String openApp(String name) {
         if (name == null || name.trim().length() == 0) return "Ошибка: не указано название приложения";
         String q = name.trim().toLowerCase(Locale.ROOT);
