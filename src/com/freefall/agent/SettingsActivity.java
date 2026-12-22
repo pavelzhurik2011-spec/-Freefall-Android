@@ -85,7 +85,7 @@ public class SettingsActivity extends Activity {
         root.addView(tts);
         voiceAnswer = toggle("Отвечать голосом на вопросы ИИ");
         root.addView(voiceAnswer);
-        root.addView(label("Фраза пробуждения «" + SpeechCore.WAKE_WORD + "»: чувствительность"));
+        root.addView(label("Чувствительность голосового распознавания"));
         wakeSens = new Spinner(this);
         ArrayAdapter<String> wa = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item,
                 new String[]{"Низкая (меньше ложных срабатываний)", "Обычная", "Высокая (может срабатывать ошибочно)"}) {
