@@ -157,8 +157,8 @@ public class SettingsActivity extends Activity {
         root.addView(testResult);
 
         TextView privacy = Ui.text(this,
-                "说明：任务执行时，当前屏幕截图和屏幕上的文字会发送给你选择的 ИИ-платформа。API Key 只Сохранить在这台手机上。"
-              + "预设的接口地址如果有变化，以平台官方文档为准。", 12, Ui.SUB);
+                "Важно: во время выполнения задачи снимок экрана и видимый на нём текст отправляются выбранной ИИ-платформе. API Key хранится только на этом телефоне."
+              + " Если адрес API изменится, проверь его в официальной документации сервиса.", 12, Ui.SUB);
         privacy.setPadding(0, dp(24), 0, 0);
         root.addView(privacy);
 
