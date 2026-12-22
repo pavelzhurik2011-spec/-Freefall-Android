@@ -90,7 +90,7 @@ public class AgentService extends AccessibilityService {
             long now = android.os.SystemClock.uptimeMillis();
             if (now - start >= maxMs) return;
             if (now - lastEventAt >= quietMs) return;
-            sleep(40);
+            sleep(12);
         }
     }
 
