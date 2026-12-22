@@ -1,6 +1,9 @@
 package com.freefall.agent;
 
 import android.app.Activity;
+import android.content.ClipboardManager;
+import android.text.method.HideReturnsTransformationMethod;
+import android.text.method.PasswordTransformationMethod;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
@@ -13,6 +16,7 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -25,6 +29,7 @@ public class SettingsActivity extends Activity {
     TextView clearRoutes;
     TextView note, testResult;
     boolean initializing = true;
+    boolean apiKeyVisible = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -40,7 +45,7 @@ public class SettingsActivity extends Activity {
         sv.addView(root);
 
         root.addView(Ui.bold(this, "Настройки", 22, Ui.TEXT));
-        TextView intro = Ui.text(this, "FreeFall поддерживает ИИ-сервисы с API, совместимым с OpenAI. Выберите сервис, укажите API Key и модель с поддержкой изображений.", 13, Ui.SUB);
+        TextView intro = Ui.text(this, "FreeFall поддерживает ИИ-сервисы с API, совместимым с OpenAI. Выберите сервис, укажите ключ API и модель с поддержкой изображений.", 13, Ui.SUB);
         intro.setPadding(0, dp(6), 0, dp(14));
         root.addView(intro);
 
@@ -71,9 +76,57 @@ public class SettingsActivity extends Activity {
         baseUrl = field("https://…/v1", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         root.addView(baseUrl);
 
-        root.addView(label("API Key"));
+        root.addView(label("Ключ API"));
+        LinearLayout keyRow = new LinearLayout(this);
+        keyRow.setOrientation(LinearLayout.HORIZONTAL);
+        keyRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         apiKey = field("Вставьте ключ выбранного сервиса", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        root.addView(apiKey);
+        apiKey.setTransformationMethod(PasswordTransformationMethod.getInstance());
+        apiKey.setLongClickable(true);
+        keyRow.addView(apiKey, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        final TextView showKey = Ui.button(this, "Показать", Ui.CARD2, Ui.TEXT);
+        showKey.setTextSize(12);
+        showKey.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                int cursor = apiKey.getSelectionStart();
+                apiKeyVisible = !apiKeyVisible;
+                apiKey.setTransformationMethod(apiKeyVisible
+                        ? HideReturnsTransformationMethod.getInstance()
+                        : PasswordTransformationMethod.getInstance());
+                apiKey.setSelection(Math.max(0, Math.min(cursor, apiKey.length())));
+                showKey.setText(apiKeyVisible ? "Скрыть" : "Показать");
+            }
+        });
+        LinearLayout.LayoutParams showLp = new LinearLayout.LayoutParams(-2, dp(48));
+        showLp.leftMargin = dp(6);
+        keyRow.addView(showKey, showLp);
+        TextView pasteKey = Ui.button(this, "Вставить", Ui.CARD2, Ui.TEXT);
+        pasteKey.setTextSize(12);
+        pasteKey.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                try {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm == null || !cm.hasPrimaryClip() || cm.getPrimaryClip().getItemCount() == 0) {
+                        Toast.makeText(SettingsActivity.this, "Буфер обмена пуст", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    CharSequence pasted = cm.getPrimaryClip().getItemAt(0).coerceToText(SettingsActivity.this);
+                    if (pasted == null || pasted.length() == 0) {
+                        Toast.makeText(SettingsActivity.this, "В буфере нет текста", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    apiKey.setText(pasted);
+                    apiKey.setSelection(apiKey.length());
+                    Toast.makeText(SettingsActivity.this, "Ключ вставлен", Toast.LENGTH_SHORT).show();
+                } catch (Exception e) {
+                    Toast.makeText(SettingsActivity.this, "Не удалось прочитать буфер обмена", Toast.LENGTH_SHORT).show();
+                }
+            }
+        });
+        LinearLayout.LayoutParams pasteLp = new LinearLayout.LayoutParams(-2, dp(48));
+        pasteLp.leftMargin = dp(6);
+        keyRow.addView(pasteKey, pasteLp);
+        root.addView(keyRow);
 
         root.addView(label("Название модели"));
         model = field("Например: gemini-2.5-flash", InputType.TYPE_CLASS_TEXT);
@@ -157,7 +210,7 @@ public class SettingsActivity extends Activity {
         root.addView(testResult);
 
         TextView privacy = Ui.text(this,
-                "Важно: во время выполнения задачи снимок экрана и видимый на нём текст отправляются выбранной ИИ-платформе. API Key хранится только на этом телефоне."
+                "Важно: во время выполнения задачи снимок экрана и видимый на нём текст отправляются выбранной ИИ-платформе. Ключ API хранится только на этом телефоне."
               + " Если адрес API изменится, проверь его в официальной документации сервиса.", 12, Ui.SUB);
         privacy.setPadding(0, dp(24), 0, 0);
         root.addView(privacy);
