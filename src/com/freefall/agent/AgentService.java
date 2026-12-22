@@ -534,15 +534,15 @@ public class AgentService extends AccessibilityService {
                 case "back":
                     return performGlobalAction(GLOBAL_ACTION_BACK) ? "Возврат выполнен" : "Не удалось вернуться";
                 case "home":
-                    return performGlobalAction(GLOBAL_ACTION_HOME) ? "Открыт главный экран" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_HOME) ? "Открыт главный экран" : "Не удалось открыть главный экран";
                 case "recents":
-                    return performGlobalAction(GLOBAL_ACTION_RECENTS) ? "Открыт список последних приложений" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_RECENTS) ? "Открыт список последних приложений" : "Не удалось открыть список приложений";
                 case "notifications":
-                    return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ? "Открыта панель уведомлений" : "失败";
+                    return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ? "Открыта панель уведомлений" : "Не удалось открыть уведомления";
                 case "wait": {
                     double sec = Math.max(0.5, Math.min(10, a.optDouble("seconds", 2)));
                     sleep((long) (sec * 1000));
-                    return "已等待 " + sec + " 秒";
+                    return "Подождал " + sec + " сек.";
                 }
                 default:
                     return "Неизвестное действие: " + act;
@@ -659,7 +659,7 @@ public class AgentService extends AccessibilityService {
                 sleep(300);
                 e.node.refresh();
                 AccessibilityNodeInfo.RangeInfo after = e.node.getRangeInfo();
-                return "Установлено значение " + fmt((float) target) + (after != null ? "（现在的值=" + fmt(after.getCurrent()) + "）" : "");
+                return "Установлено значение " + fmt((float) target) + (after != null ? " (текущее значение: " + fmt(after.getCurrent()) + ")" : "");
             }
         } catch (Throwable ignored) {
         }
@@ -672,7 +672,7 @@ public class AgentService extends AccessibilityService {
         boolean ok = vertical
                 ? tap(r.exactCenterX(), r.bottom - f * r.height())
                 : tap(r.left + f * r.width(), r.exactCenterY());
-        return ok ? "Нажато滑块的 " + Math.round(frac * 100) + "% 位置" : "Не удалось установить значение";
+        return ok ? "Ползунок установлен примерно на " + Math.round(frac * 100) + "%" : "Не удалось установить значение";
     }
 
     String typeText(JSONObject a, Screen sc) {
@@ -701,7 +701,7 @@ public class AgentService extends AccessibilityService {
                 if (a.optBoolean("enter", false)) r += imeKeyEnter() ? " и нажата клавиша Enter" : "";
                 return r;
             }
-            return "Ошибка: поле ввода не найдено и клавиатура не открылась. 如果看到「按住 说话」，先点它旁边的键盘图标切换成文字输入；否则先点一下输入框，等键盘弹出后再用 type";
+            return "Ошибка: поле ввода не найдено и клавиатура не открылась. Если видишь кнопку голосового ввода, переключи клавиатуру в текстовый режим. Иначе нажми поле ввода, дождись появления клавиатуры и повтори команду.";
         }
 
         // Give it real focus (some apps such as WeChat only accept input once the keyboard is up).
@@ -759,14 +759,14 @@ public class AgentService extends AccessibilityService {
         }
         if (how == null) {
             return "Ошибка: поле не принимает автоматический ввод. Текст «" + Ui.cut(text, 20)
-                    + "」已复制到剪贴板：请长按输入框，在弹出的菜单里点「вставка」";
+                    + "» скопировано в буфер обмена. Нажми и удерживай поле ввода, затем выбери «Вставить».";
         }
         String r = unverified
-                ? "Введено «" + Ui.cut(text, 30) + "» (" + how + "；这个应用不让读取输入框内容，请在截图里确认文字已出现）"
+                ? "Введено «" + Ui.cut(text, 30) + "» (" + how + "; это приложение не позволяет прочитать поле ввода — проверь по снимку экрана, что текст появился)"
                 : "Введено «" + Ui.cut(text, 30) + "» (" + how + "; текст проверен в поле ввода)";
         if (a.optBoolean("enter", false)) {
             sleep(250);
-            r += (imeEnter(target) || imeKeyEnter()) ? " и нажата клавиша Enter/搜索" : "; Enter не сработал — нажмите кнопку отправки/поиска на экране";
+            r += (imeEnter(target) || imeKeyEnter()) ? " и нажата клавиша Enter/Поиск" : "; Enter не сработал — нажмите кнопку отправки/поиска на экране";
         }
         return r;
     }
@@ -977,7 +977,7 @@ public class AgentService extends AccessibilityService {
             waitForIdle(180, 260, 1100);
             return "Открыто «" + best.loadLabel(pm) + "」";
         }
-        return "已尝试打开「" + best.loadLabel(pm) + "» (如果下一步屏幕没变，可能被系统拦截，可改用回到桌面再点图标）";
+        return "Попытался открыть «" + best.loadLabel(pm) + "». Если экран не изменится, запуск мог быть заблокирован системой — попробуй открыть приложение с главного экрана.";
     }
 
     static int score(String label, String pkg, String q) {
@@ -1024,7 +1024,7 @@ public class AgentService extends AccessibilityService {
         ovText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ov.addView(ovText);
 
-        ovOpen = Ui.button(this, "打开", Ui.CARD2, Ui.TEXT);
+        ovOpen = Ui.button(this, "Открыть", Ui.CARD2, Ui.TEXT);
         ovOpen.setTextSize(10);
         ovOpen.setPadding(Ui.dp(this, 8), Ui.dp(this, 2), Ui.dp(this, 8), Ui.dp(this, 2));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
@@ -1039,7 +1039,7 @@ public class AgentService extends AccessibilityService {
             }
         });
 
-        TextView stop = Ui.button(this, "停止", Ui.RED, 0xFFFFFFFF);
+        TextView stop = Ui.button(this, "Остановить", Ui.RED, 0xFFFFFFFF);
         stop.setTextSize(10);
         stop.setPadding(Ui.dp(this, 10), Ui.dp(this, 2), Ui.dp(this, 10), Ui.dp(this, 2));
         LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(-2, -2);
@@ -1112,7 +1112,7 @@ public class AgentService extends AccessibilityService {
                 ensureOverlay();
                 if (ov == null) return;
                 ovText.setText(s);
-                ovOpen.setText("打开");
+                ovOpen.setText("Открыть");
                 ovOpen.setBackground(Ui.round(Ui.CARD2, Ui.dp(AgentService.this, 20)));
             }
         });
