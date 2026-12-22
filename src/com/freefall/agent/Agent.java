@@ -573,8 +573,12 @@ public class Agent implements Runnable {
         if (tapLike) {
             // Keep the action loop responsive. The next agent turn receives a fresh screenshot
             // and verifies canvas/game taps visually; accessibility text alone is not enough.
-            if (AppTips.isGameTask(task)) s.waitForIdle(60, 90, 260);
-            else s.waitForIdle(100, 160, 650);
+            if (AppTips.isGameTask(task)) {
+                // Games need the shortest practical settle window; the next observation verifies the result.
+                s.waitForIdle(16, 32, 96);
+            } else {
+                s.waitForIdle(80, 120, 420);
+            }
             StringBuilder seen = new StringBuilder();
             if (visualOnly) {
                 // Canvas/OpenGL games expose no useful accessibility text. Advance to a fresh
