@@ -16,6 +16,7 @@ import java.net.URL;
 public class LlmClient {
 
     public static String chat(Context c, JSONArray messages) throws Exception {
+        if (Prefs.provider(c) == 10) return CodexBridgeClient.chat(messages);
         String base = Prefs.baseUrl(c).trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
         if (base.length() == 0) throw new IOException("还没有填写接口地址（Base URL）");
