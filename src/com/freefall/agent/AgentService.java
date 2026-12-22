@@ -957,7 +957,7 @@ public class AgentService extends AccessibilityService {
         }
         PackageManager pm = getPackageManager();
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> list = pm.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY);
+        List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
         ResolveInfo best = null;
         int bestScore = 0;
         StringBuilder names = new StringBuilder();
