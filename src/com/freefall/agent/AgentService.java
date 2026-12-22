@@ -280,7 +280,9 @@ public class AgentService extends AccessibilityService {
                 sc.sh = full.getHeight();
             }
         }
-        sc.scale = Math.min(1f, 680f / Math.min(sc.sw, sc.sh));
+        // Keep screenshots compact on both portrait and landscape screens.
+        // The previous min-dimension rule left wide screens at full 1280+ px.
+        sc.scale = Math.min(1f, 1100f / Math.max(sc.sw, sc.sh));
         sc.w = Math.round(sc.sw * sc.scale);
         sc.h = Math.round(sc.sh * sc.scale);
         if (full != null) {
@@ -540,7 +542,7 @@ public class AgentService extends AccessibilityService {
                 case "notifications":
                     return performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS) ? "Открыта панель уведомлений" : "Не удалось открыть уведомления";
                 case "wait": {
-                    double sec = Math.max(0.5, Math.min(10, a.optDouble("seconds", 2)));
+                    double sec = Math.max(0.25, Math.min(3, a.optDouble("seconds", 1)));
                     sleep((long) (sec * 1000));
                     return "Подождал " + sec + " сек.";
                 }
