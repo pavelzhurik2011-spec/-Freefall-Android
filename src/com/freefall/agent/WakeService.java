@@ -175,7 +175,7 @@ public class WakeService extends Service {
         overlay("Я слушаю. Говори…");
         updateNote("Слушаю…");
         String t = Voice.captureAndRecognize(sc, mic, overlayProgress());
-        updateNote("说「" + SpeechCore.WAKE_WORD + "」唤醒我");
+        updateNote("Ожидаю следующую голосовую команду…");
         sc.resetKws();
         if (t.length() == 0) {
             overlay("Не расслышал");
