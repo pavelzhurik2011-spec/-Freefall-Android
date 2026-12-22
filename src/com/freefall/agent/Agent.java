@@ -318,7 +318,10 @@ public class Agent implements Runnable {
             s.overlayStatus("Шаг " + step + " · анализ…");
             String raw;
             try {
+                long apiStarted = android.os.SystemClock.elapsedRealtime();
                 raw = LlmClient.chat(ctx, buildMessages(sc, step, max));
+                long apiSeconds = Math.max(0, (android.os.SystemClock.elapsedRealtime() - apiStarted) / 1000);
+                Bus.post(Bus.INFO, "Ответ модели получен за " + apiSeconds + " с");
                 aiCalls++;
                 apiFailures = 0;
             } catch (Exception e) {
