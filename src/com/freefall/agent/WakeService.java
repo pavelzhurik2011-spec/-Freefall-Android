@@ -207,7 +207,7 @@ public class WakeService extends Service {
             }
         }
         overlay("听到：" + Ui.cut(t, 20));
-        Agent.submit(getApplicationContext(), t);
+        Agent.submitVoice(getApplicationContext(), t);
     }
 
     // ---------------- helpers ----------------
