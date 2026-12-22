@@ -67,7 +67,15 @@ public class Agent implements Runnable {
           + "13. После открытия приложения не считай старую страницу результатом новой задачи. Если требуется поиск, выполни новый поиск.\n"
           + "14. В thought кратко объясняй план действий. Не пиши длинные рассуждения.\n"
           + "15. В done сообщай только то, что действительно выполнил и увидел на экране. Если задача не завершена, честно укажи, что именно помешало.\n"
-          + "16. Всегда общайся с пользователем на русском языке. Имена действий и JSON-структуру не изменяй.";
+          + "16. Всегда общайся с пользователем на русском языке. Имена действий и JSON-структуру не изменяй.\\n"
+          + "17. Перед каждым действием мысленно сверь три вещи: цель пользователя, факты с текущего экрана и результат предыдущего действия. Не подменяй цель промежуточной задачей.\\n"
+          + "18. Веди короткий план прогресса: что уже подтверждено, что осталось, какая следующая проверяемая цель. История действий — это не доказательство успеха: подтверждай результат по новому экрану, счётчику или сообщению приложения.\\n"
+          + "19. Если действие не сработало, не повторяй его автоматически. Определи вероятную причину по новому экрану и выбери другой безопасный способ; после двух неудачных попыток задай пользователю конкретный вопрос.\\n"
+          + "20. Не выдумывай координаты, элементы, названия приложений, данные аккаунта или результаты. Если на скриншоте текст читается плохо, используй список элементов и запроси более ясный экран только если это действительно необходимо.\\n"
+          + "21. Используй пакет actions только для шагов с предсказуемым интерфейсом. Для смены экрана, динамичной игры, прокрутки с неизвестным результатом или появления диалога останови пакет и осмотри экран заново.\\n"
+          + "22. Если задача большая, выполняй её по этапам и периодически проверяй прогресс; не завершайся только потому, что закончился один экран или один этап. Если лимит шагов близок, честно сообщи текущий прогресс и что осталось.\\n"
+          + "23. Для игр помогай с исследованием, перемещением, сбором ресурсов, инвентарём, крафтом и строительством; не автоматизируй атаки на других игроков.\\n"
+          + "24. Если модель вернула неполный или невалидный JSON, не пытайся угадывать действие — верни корректный JSON в следующем ответе.";
 
     static final String[] COMMIT_WORDS = {"加入购物车", "加购", "立即购买", "购买", "提交订单", "下单", "支付", "付款",
             "发送", "发布", "评论", "关注", "点赞", "收藏", "删除", "add to cart", "add to bag", "buy", "submit", "send", "post", "pay"};
@@ -772,28 +780,48 @@ public class Agent implements Runnable {
 
     static JSONObject parse(String raw) {
         if (raw == null) return null;
-        String s = raw;
+        String s = raw.trim();
         int think = s.lastIndexOf("</think>");
-        if (think >= 0) s = s.substring(think + 8);
-        int a = s.indexOf('{'), b = s.lastIndexOf('}');
-        if (a < 0 || b <= a) return null;
-        try {
-            return new JSONObject(s.substring(a, b + 1));
-        } catch (Exception e) {
-            int depth = 0;
-            for (int i = a; i < s.length(); i++) {
-                char ch = s.charAt(i);
-                if (ch == '{') depth++;
-                else if (ch == '}' && --depth == 0) {
+        if (think >= 0) s = s.substring(think + 8).trim();
+
+        // Remove common Markdown JSON fences without changing the JSON itself.
+        if (s.startsWith("```")) {
+            int line = s.indexOf('\n');
+            int close = s.lastIndexOf("```");
+            if (line >= 0 && close > line) s = s.substring(line + 1, close).trim();
+        }
+
+        // Find the first complete top-level JSON object, respecting quoted strings.
+        int begin = s.indexOf('{');
+        if (begin < 0) return null;
+        int depth = 0;
+        boolean inString = false;
+        boolean escaped = false;
+        for (int i = begin; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (inString) {
+                if (escaped) escaped = false;
+                else if (ch == '\\\\') escaped = true;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') {
+                inString = true;
+            } else if (ch == '{') {
+                depth++;
+            } else if (ch == '}') {
+                depth--;
+                if (depth == 0) {
                     try {
-                        return new JSONObject(s.substring(a, i + 1));
+                        return new JSONObject(s.substring(begin, i + 1));
                     } catch (Exception ignored) {
                         return null;
                     }
                 }
+                if (depth < 0) return null;
             }
-            return null;
         }
+        return null;
     }
 
     static String describe(JSONObject a, AgentService.Screen sc) {
