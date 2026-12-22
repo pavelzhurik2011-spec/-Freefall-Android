@@ -24,10 +24,27 @@ jobs:
         run: python3 -m py_compile termux-bridge/codex_bridge.py
       - name: Download speech models and native libraries
         run: bash ./scripts/fetch_speech_assets.sh
+      - name: Configure persistent APK signing
+        env:
+          KEYSTORE_B64: ${{ secrets.FREEFALL_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.FREEFALL_STORE_PASSWORD }}
+          KEY_PASS_SECRET: ${{ secrets.FREEFALL_KEY_PASSWORD }}
+          KEY_ALIAS_SECRET: ${{ secrets.FREEFALL_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PASS" ] && [ -n "$KEY_ALIAS_SECRET" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/freefall-release.jks"
+            echo "KEYSTORE=$RUNNER_TEMP/freefall-release.jks" >> "$GITHUB_ENV"
+            echo "KS_PASS=$STORE_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASS=${KEY_PASS_SECRET:-$STORE_PASS}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$KEY_ALIAS_SECRET" >> "$GITHUB_ENV"
+            echo "Persistent signing key configured."
+          else
+            echo "::warning::Persistent signing secrets are missing. This APK will use a temporary development key and cannot update a differently signed installation."
+          fi
       - name: Build APK
         env:
-          VER: "0.3.1-ru"
-          VC: "31"
+          VER: "0.3.2-ru"
+          VC: "32"
         run: bash ./build.sh
       - name: Upload APK
         uses: actions/upload-artifact@v4
