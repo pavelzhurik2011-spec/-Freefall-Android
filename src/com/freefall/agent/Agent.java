@@ -256,22 +256,25 @@ public class Agent implements Runnable {
         AgentService.instance.overlayStatus("Начало: " + Ui.cut(task, 24));
 
         // Fast path for a direct system-settings request: no network/model round trip.
-        if (!continuation && isDirectSettingsRequest(task) && !stopped) {
+        if (!continuation && !stopped && isDirectSettingsRequest(task)) {
             AgentService s = AgentService.instance;
             Bus.post(Bus.ACTION, "Открываю системные настройки");
             s.overlayStatus("Открываю настройки…");
             String result = s.openSystemSettings();
-            if (result.startsWith("Открыты")) {
-                outcome = result;
-                Bus.post(Bus.ANSWER, result);
-                s.overlayStatus("✓ Настройки открыты");
-            } else {
-                outcome = result;
-                Bus.post(Bus.ERROR, result);
-                s.overlayStatus("Не удалось открыть настройки");
-            }
-            finished = true;
+            finishDirect(result);
             return;
+        }
+
+        if (!continuation && !stopped) {
+            String app = directAppRequest(task);
+            if (app != null) {
+                AgentService s = AgentService.instance;
+                Bus.post(Bus.ACTION, "Открываю приложение: " + app);
+                s.overlayStatus("Открываю " + Ui.cut(app, 24) + "…");
+                String result = s.openApp(app);
+                finishDirect(result);
+                return;
+            }
         }
 
         int step = 1;
@@ -793,6 +796,36 @@ public class Agent implements Runnable {
         }
         msgs.put(user);
         return msgs;
+    }
+
+    void finishDirect(String result) {
+        outcome = result;
+        if (result != null && (result.startsWith("Открыты") || result.startsWith("Открыто"))) {
+            Bus.post(Bus.ANSWER, result);
+            AgentService.instance.overlayStatus("✓ " + Ui.cut(result, 36));
+            AgentService.instance.speak(result);
+        } else {
+            Bus.post(Bus.ERROR, result == null ? "Не удалось выполнить команду" : result);
+            AgentService.instance.overlayStatus("Не удалось выполнить команду");
+            AgentService.instance.speak(result == null ? "Не удалось выполнить команду" : result);
+        }
+        finished = true;
+    }
+
+    // Directly open one app without an LLM round trip. Multi-step requests stay with the agent.
+    static String directAppRequest(String task) {
+        if (task == null) return null;
+        String q = task.trim().replaceAll("[!?.]+$", "").trim();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?iu)^(?:открой|открыть|запусти|запустить)\\s+(?:приложение\\s+)?(.+)$")
+                .matcher(q);
+        if (!m.matches()) return null;
+        String name = m.group(1).trim();
+        String low = name.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        if (name.length() < 2 || name.length() > 40 || low.contains(" и ")
+                || low.contains(" потом ") || low.contains(" затем ") || low.contains(" с ") || low.contains(" на ")) return null;
+        if (low.equals("настройки") || low.equals("настройки телефона") || low.equals("системные настройки")) return null;
+        return name;
     }
 
     // Exact, low-risk shortcut for a common navigation request.
