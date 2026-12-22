@@ -17,6 +17,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y aapt android-framework-res android-sdk-platform-23 dalvik-exchange apksigner zipalign default-jdk curl bzip2
+      - name: Check Termux Codex bridge syntax
+        run: python3 -m py_compile termux-bridge/codex_bridge.py
       - name: Download speech models and native libraries
         run: bash ./scripts/fetch_speech_assets.sh
       - name: Build APK
