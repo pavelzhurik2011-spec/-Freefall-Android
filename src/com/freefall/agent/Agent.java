@@ -255,6 +255,25 @@ public class Agent implements Runnable {
         String lastFingerprint = null;
         AgentService.instance.overlayStatus("Начало: " + Ui.cut(task, 24));
 
+        // Fast path for a direct system-settings request: no network/model round trip.
+        if (!continuation && isDirectSettingsRequest(task) && !stopped) {
+            AgentService s = AgentService.instance;
+            Bus.post(Bus.ACTION, "Открываю системные настройки");
+            s.overlayStatus("Открываю настройки…");
+            String result = s.openSystemSettings();
+            if (result.startsWith("Открыты")) {
+                outcome = result;
+                Bus.post(Bus.ANSWER, result);
+                s.overlayStatus("✓ Настройки открыты");
+            } else {
+                outcome = result;
+                Bus.post(Bus.ERROR, result);
+                s.overlayStatus("Не удалось открыть настройки");
+            }
+            finished = true;
+            return;
+        }
+
         int step = 1;
 
         // ---- 1. replay a remembered route, if any
@@ -774,6 +793,15 @@ public class Agent implements Runnable {
         }
         msgs.put(user);
         return msgs;
+    }
+
+    // Exact, low-risk shortcut for a common navigation request.
+    static boolean isDirectSettingsRequest(String task) {
+        if (task == null) return false;
+        String q = task.toLowerCase(Locale.ROOT).replace('ё', 'е').trim();
+        q = q.replaceAll("[!?.]+$", "").trim();
+        return q.matches("(открой|открыть|запусти|перейди в|покажи) (настройки|настройки телефона|системные настройки)")
+                || q.matches("(открой|открыть|запусти) системные настройки телефона");
     }
 
     // ===================== helpers =====================
