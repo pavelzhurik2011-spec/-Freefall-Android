@@ -731,7 +731,7 @@ public class Agent implements Runnable {
         }
         u.append("【已执行的操作】\n");
         if (history.isEmpty()) u.append("（还没有操作）\n");
-        int from = Math.max(0, history.size() - 25);
+        int from = Math.max(0, history.size() - 12);
         if (from > 0) u.append("（更早的 ").append(from).append(" 步已省略）\n");
         for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
         u.append('\n');
