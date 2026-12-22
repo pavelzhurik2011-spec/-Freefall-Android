@@ -55,8 +55,8 @@ public class WakeService extends Service {
         super.onCreate();
         KeepAlive.installCrashLogger(this);
         instance = this;
-        if (!startFg("正在准备…")) {
-            Bus.post(Bus.ERROR, "语音唤醒启动失败：系统不允许在后台打开麦克风。请在 Freefall 首页打开语音唤醒。");
+        if (!startFg("Подготовка голосового режима…")) {
+            Bus.post(Bus.ERROR, "Не удалось включить голосовое пробуждение: Android не разрешил запуск микрофона в фоне. Включи голосовой режим на главном экране FreeFall.");
             stopSelf();
             return;
         }
@@ -83,7 +83,7 @@ public class WakeService extends Service {
         if (instance == this) instance = null;
         Voice.Result cb = pendingCb;
         pendingCb = null;
-        if (cb != null) cb.done("", "语音唤醒已关闭");
+        if (cb != null) cb.done("", "Голосовое пробуждение выключено");
         Bus.state();
         super.onDestroy();
     }
@@ -114,17 +114,17 @@ public class WakeService extends Service {
                     updateNote(s);
                 }
             });
-            updateNote("正在加载唤醒模型…");
+            updateNote("Загрузка модели пробуждения…");
             sc.loadKws(Prefs.wakeSensitivity(this));
-            updateNote("正在加载语音识别…");
+            updateNote("Загрузка распознавания речи…");
             sc.loadAsr();
             mic = new Voice.Mic();
             if (!mic.start()) {
-                Bus.post(Bus.ERROR, "语音唤醒：麦克风被其他应用占用，稍后在首页重新打开语音唤醒。");
+                Bus.post(Bus.ERROR, "Голосовое пробуждение: микрофон занят другим приложением. Попробуй включить его позже на главном экране.");
                 return;
             }
             micOk = true;
-            updateNote("说「" + SpeechCore.WAKE_WORD + "」唤醒我");
+            updateNote("Скажи «" + SpeechCore.WAKE_WORD + "», чтобы разбудить меня");
             Bus.state();
             while (running) {
                 // 1) explicit request: push-to-talk
@@ -140,10 +140,10 @@ public class WakeService extends Service {
                 if (pendingAnswer && !ttsSpeaking() && Agent.waitingForAnswer()) {
                     pendingAnswer = false;
                     beep();
-                    overlay("请回答…");
+                    overlay("Ответь…");
                     String t = Voice.captureAndRecognize(sc, mic, overlayProgress());
                     if (t.length() > 0) handleUtterance(t);
-                    else overlay("没听清，可以喊「" + SpeechCore.WAKE_WORD + "」再说一次");
+                    else overlay("Не расслышал. Повтори фразу «" + SpeechCore.WAKE_WORD + "» ещё раз");
                     sc.resetKws();
                     continue;
                 }
@@ -162,7 +162,7 @@ public class WakeService extends Service {
                 if (sc.feedKws(f)) onWake(sc, mic);
             }
         } catch (Throwable t) {
-            Bus.post(Bus.ERROR, "语音唤醒出错：" + t);
+            Bus.post(Bus.ERROR, "Ошибка голосового пробуждения: " + t);
         } finally {
             micOk = false;
             if (mic != null) mic.close();
@@ -172,13 +172,13 @@ public class WakeService extends Service {
 
     void onWake(SpeechCore sc, Voice.Mic mic) {
         beep();
-        overlay("我在，请说…");
-        updateNote("正在听…");
+        overlay("Я слушаю. Говори…");
+        updateNote("Слушаю…");
         String t = Voice.captureAndRecognize(sc, mic, overlayProgress());
         updateNote("说「" + SpeechCore.WAKE_WORD + "」唤醒我");
         sc.resetKws();
         if (t.length() == 0) {
-            overlay("没听清");
+            overlay("Не расслышал");
             AgentService s = AgentService.instance;
             if (s != null && !Agent.running()) s.hideOverlayLater(1500);
             return;
@@ -192,21 +192,21 @@ public class WakeService extends Service {
         Bus.post(Bus.USER, "🎤 " + t);
         if (Agent.running() && !Agent.waitingForAnswer() && t.matches("^(停止|停下|停|别做了|取消|算了)[。！!]?$")) {
             Agent.stopAll();
-            say("好的，已经停下了");
+            say("Хорошо, остановил.");
             return;
         }
         if (!Agent.running()) {
             if (!Prefs.configured(this)) {
-                say("还没有设置 AI 模型，请先在设置里选一个");
-                Bus.post(Bus.ERROR, "还没选 AI 模型，听到的话没有执行：" + t);
+                say("ИИ-модель ещё не настроена. Сначала выбери её в настройках.");
+                Bus.post(Bus.ERROR, "ИИ-модель не выбрана. Команда не выполнена: " + t);
                 return;
             }
             if (AgentService.instance == null) {
-                Bus.post(Bus.ERROR, "手机控制（无障碍服务）没有开启，听到的话没有执行：" + t);
+                Bus.post(Bus.ERROR, "Управление телефоном (спец. возможности) не включено. Команда не выполнена: " + t);
                 return;
             }
         }
-        overlay("听到：" + Ui.cut(t, 20));
+        overlay("Распознано: " + Ui.cut(t, 20));
         Agent.submitVoice(getApplicationContext(), t);
     }
 
@@ -256,13 +256,13 @@ public class WakeService extends Service {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         Class<?> chC = Class.forName("android.app.NotificationChannel");
         Object ch = chC.getConstructor(String.class, CharSequence.class, int.class)
-                .newInstance("wake", "语音唤醒", 2 /* IMPORTANCE_LOW: silent */);
+                .newInstance("wake", "Голосовое пробуждение", 2 /* IMPORTANCE_LOW: silent */);
         NotificationManager.class.getMethod("createNotificationChannel", chC).invoke(nm, ch);
         Notification.Builder b = (Notification.Builder) Notification.Builder.class
                 .getConstructor(Context.class, String.class).newInstance(this, "wake");
         Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         b.setSmallIcon(R.drawable.ic_mic)
-                .setContentTitle("Freefall 语音待命中")
+                .setContentTitle("FreeFall: голосовое ожидание")
                 .setContentText(text)
                 .setOngoing(true)
                 .setContentIntent(PendingIntent.getActivity(this, 1, open, PendingIntent.FLAG_IMMUTABLE));
