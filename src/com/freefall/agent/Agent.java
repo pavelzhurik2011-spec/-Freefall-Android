@@ -528,8 +528,8 @@ public class Agent implements Runnable {
             boolean repeat = cnt != null && (commitSucceeded || last == null || step - last > 2);
             if (repeat) {
                 String q = commitSucceeded
-                        ? "「" + elLabel + "」刚才已经成功了，AI 还想再点一次，可能会重复（比如加购两件）。要继续吗？"
-                        : "AI 已经点过 " + cnt + " 次「" + elLabel + "」，现在又想点，可能会重复操作。要继续吗？";
+                        ? "Действие «" + elLabel + "» уже успешно выполнено, но ИИ хочет повторить его. Это может привести к дублированию. Продолжить?"
+                        : "ИИ уже выполнял «" + elLabel + "» " + cnt + " раз(а) и снова хочет повторить. Это может привести к дублированию. Продолжить?";
                 String ans = askUser(s, q);
                 if (ans == null) return HALT;
                 if (yes(ans)) {
