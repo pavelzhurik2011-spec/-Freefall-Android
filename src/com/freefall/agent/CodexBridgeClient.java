@@ -16,7 +16,7 @@ public final class CodexBridgeClient {
         byte[] data = body.toString().getBytes("UTF-8");
         HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:8765/act").openConnection();
         c.setConnectTimeout(5000);
-        c.setReadTimeout(180000);
+        c.setReadTimeout(240000);
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
