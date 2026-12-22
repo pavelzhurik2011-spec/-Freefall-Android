@@ -39,7 +39,7 @@ public class Voice {
         boolean ok = marker.exists() && MODEL_VERSION.equals(read(marker));
         if (!ok) {
             preparing = true;
-            if (p != null) p.status("第一次使用语音，正在准备语音模型（约 10 秒）…");
+            if (p != null) p.status("Первый запуск голосового ввода: подготовка модели (около 10 секунд)…");
             deleteAll(dir);
             copyAssetDir(c.getAssets(), "models", dir);
             FileOutputStream fo = new FileOutputStream(marker);
@@ -145,23 +145,23 @@ public class Voice {
                 Mic mic = null;
                 try {
                     if (!hasMicPermission(ctx)) {
-                        cb.done("", "没有麦克风权限");
+                        cb.done("", "Нет разрешения на использование микрофона");
                         return;
                     }
                     SpeechCore sc = engine(ctx, progress);
                     if (!sc.asrLoaded()) {
-                        if (progress != null) progress.status("正在加载语音识别…");
+                        if (progress != null) progress.status("Загрузка распознавания речи…");
                         sc.loadAsr();
                     }
                     mic = new Mic();
                     if (!mic.start()) {
-                        cb.done("", "麦克风被其他应用占用，稍后再试");
+                        cb.done("", "Микрофон занят другим приложением. Попробуй позже.");
                         return;
                     }
-                    if (progress != null) progress.status("请说…");
+                    if (progress != null) progress.status("Говори…");
                     cb.done(captureAndRecognize(sc, mic, progress), null);
                 } catch (Throwable t) {
-                    cb.done("", "语音识别出错：" + t.getMessage());
+                    cb.done("", "Ошибка распознавания речи: " + t.getMessage());
                 } finally {
                     if (mic != null) mic.close();
                 }
@@ -179,12 +179,12 @@ public class Voice {
             if (f == null) break;
             st = cap.feed(f);
             if (!announced && cap.heardSpeech() && progress != null) {
-                progress.status("正在听…");
+                progress.status("Слушаю…");
                 announced = true;
             }
         }
         if (st == SpeechCore.Capture.NOTHING) return "";
-        if (progress != null) progress.status("识别中…");
+        if (progress != null) progress.status("Распознаю речь…");
         return sc.recognize(cap.audio());
     }
 }
