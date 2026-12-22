@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /** API balance for platforms that expose it, plus local token usage for everyone. */
 public class Balance {
-    static volatile String cached;      // e.g. "余额 ¥18.52"
+    static volatile String cached;      // e.g. "Баланс ¥18.52"
     static volatile long cachedAt;
 
     /** Returns null when the platform has no balance API. Blocking: call off the main thread. */
@@ -34,7 +34,7 @@ public class Balance {
                 }
                 out = sb.toString();
             }
-            if (!j.optBoolean("is_available", true)) out = (out == null ? "" : out + " ") + "（余额不足）";
+            if (!j.optBoolean("is_available", true)) out = (out == null ? "" : out + " ") + "(недостаточно средств)";
         } else if (base.contains("moonshot.cn") || base.contains("moonshot.ai")) {
             String host = base.contains("moonshot.cn") ? "https://api.moonshot.cn" : "https://api.moonshot.ai";
             JSONObject d = get(host + "/v1/users/me/balance", key).optJSONObject("data");
@@ -44,7 +44,7 @@ public class Balance {
             if (d != null) out = "$" + money(d.optDouble("total_credits") - d.optDouble("total_usage"));
         }
         if (out != null) {
-            cached = "余额 " + out;
+            cached = "Баланс " + out;
             cachedAt = System.currentTimeMillis();
         }
         return out;
@@ -75,7 +75,7 @@ public class Balance {
         InputStream is = code >= 400 ? con.getErrorStream() : con.getInputStream();
         String body = is == null ? "" : LlmClient.read(is);
         con.disconnect();
-        if (code >= 400) throw new IOException("查询余额失败 HTTP " + code + "：" + Ui.cut(LlmClient.errorText(body), 120));
+        if (code >= 400) throw new IOException("Не удалось проверить баланс, HTTP " + code + ": " + Ui.cut(LlmClient.errorText(body), 120));
         return new JSONObject(body);
     }
 
@@ -98,14 +98,14 @@ public class Balance {
 
     public static synchronized String taskSummary() {
         if (taskIn + taskOut == 0) return "";
-        return "输入 " + k(taskIn) + " + 输出 " + k(taskOut) + " tokens";
+        return "Ввод " + k(taskIn) + " + вывод " + k(taskOut) + " токенов";
     }
 
     public static String totalSummary(Context c) {
         android.content.SharedPreferences p = c.getSharedPreferences("cfg", 0);
         long in = p.getLong("usedIn", 0), out = p.getLong("usedOut", 0);
-        if (in + out == 0) return "累计还没有用量";
-        return "累计 " + k(in + out) + " tokens";
+        if (in + out == 0) return "Пока нет данных об использовании";
+        return "Всего использовано " + k(in + out) + " токенов";
     }
 
     public static void resetTotal(Context c) {
