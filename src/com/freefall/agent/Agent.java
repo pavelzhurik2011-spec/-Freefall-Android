@@ -338,6 +338,17 @@ public class Agent implements Runnable {
             }
             if (stopped) break;
 
+            // Do not execute a stale plan after the user has left the app/screen we inspected.
+            AgentService.Screen currentScreen = s.observe(false);
+            if (sc.pkg.length() > 0 && currentScreen.pkg.length() > 0
+                    && !sc.pkg.equals(currentScreen.pkg)) {
+                stopped = true;
+                outcome = "Остановлено: вы переключились в другое приложение во время ответа ИИ.";
+                Bus.post(Bus.INFO, outcome);
+                speakResult(s, "Похоже, вы переключились в другое приложение. Я остановил старую задачу.");
+                break;
+            }
+
             JSONObject obj = parse(raw);
             ArrayList<JSONObject> acts = actionsOf(obj);
             if (acts.isEmpty()) {
