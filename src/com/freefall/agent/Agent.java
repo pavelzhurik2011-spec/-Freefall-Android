@@ -363,7 +363,7 @@ public class Agent implements Runnable {
             }
             badFormat = 0;
             String thought = obj.optString("thought", "").trim();
-            if (thought.length() > 0) Bus.post(Bus.THOUGHT, thought + (acts.size() > 1 ? " (подряд " + acts.size() + " 个动作）" : ""));
+            if (thought.length() > 0) Bus.post(Bus.THOUGHT, thought + (acts.size() > 1 ? " (подряд " + acts.size() + " действий)" : ""));
             runLog.append("\n[Запрос ИИ №").append(aiCalls).append(" · шаг №").append(step).append(" ] Приложение=").append(sc.appLabel)
                     .append(sc.keyboardUp ? " · клавиатура открыта" : "").append("\n  План: ").append(thought)
                     .append("\n  Действия: ").append(obj.has("actions") ? obj.optJSONArray("actions").toString() : obj.toString()).append('\n');
@@ -386,7 +386,7 @@ public class Agent implements Runnable {
                 if (act.equals("ask")) {
                     String q = a.optString("question", a.optString("text", "Нужно твоё подтверждение"));
                     if (askUser(s, q) == null) break;
-                    history.add("第" + step + " : 向用户提问「" + Ui.cut(q, 60) + "」并得到了回复");
+                    history.add("Шаг " + step + ": вопрос пользователю «" + Ui.cut(q, 60) + "」并得到了回复");
                     step++;
                     break;
                 }
@@ -396,12 +396,12 @@ public class Agent implements Runnable {
                     sc = s.observe(false);
                     if (isVerification(sc)) break;
                     if (a.has("element") && !a.has("label") && !fingerprint(sc).equals(planFp)) {
-                        history.add("第" + step + " : 计划里的后续动作用了旧的元素编号，但屏幕已经变了，已停止后续动作，请重新看屏幕");
+                        history.add("Шаг " + step + ": следующий шаг использовал старый номер элемента, но экран изменился. Пакет остановлен — нужно заново осмотреть экран.");
                         break;
                     }
                 }
                 if (a.has("label") && !resolveLabel(s, a, sc)) {
-                    history.add("第" + step + " : 在当前屏幕上找不到「" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
+                    history.add("Шаг " + step + ": на текущем экране не найдено «" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
                     Bus.post(Bus.INFO, "Не найдено «" + Ui.cut(a.optString("label"), 20) + "», повторно анализирую экран");
                     break;
                 }
@@ -423,7 +423,7 @@ public class Agent implements Runnable {
             saveRoute();
             lastIncomplete = null;
         } else if (!stopped) {
-            Bus.post(Bus.INFO, "Достигнут лимит " + max + "，正在让 AI 汇报进度…");
+            Bus.post(Bus.INFO, "Достигнут лимит " + max + " шагов. ИИ подводит итог…");
             String report = finalReport();
             outcome = "Лимит шагов исчерпан: " + report;
             Bus.post(Bus.ANSWER, report + "\n\n(лимит шагов исчерпан. Ответь «продолжить», чтобы продолжить, или увеличь лимит в настройках)");
@@ -440,9 +440,9 @@ public class Agent implements Runnable {
     boolean handleVerification(AgentService s, AgentService.Screen sc, int step) throws InterruptedException {
         if (!isVerification(sc)) return false;
         Bus.post(Bus.INFO, "Обнаружена проверка безопасности. FreeFall не будет проходить её вместо тебя.");
-        String ans = askUser(s, "「" + sc.appLabel + "」появилась проверка безопасности. Выполни её самостоятельно и ответь «готово», чтобы я продолжил. Для завершения нажми «Остановить».»");
+        String ans = askUser(s, "В приложении «" + sc.appLabel + "» появилась проверка безопасности. Выполни её самостоятельно и ответь «готово», чтобы я продолжил. Для завершения нажми «Остановить».");
         if (ans == null) return true;
-        history.add("第" + step + " : 出现安全验证，已交给用户亲自完成（用户回复：" + Ui.cut(ans, 20) + "）");
+        history.add("Шаг " + step + ": проверка безопасности передана пользователю (ответ: " + Ui.cut(ans, 20) + "）");
         return true;
     }
 
@@ -788,9 +788,9 @@ public class Agent implements Runnable {
         if (from > 0) u.append("(предыдущие ").append(from).append("已省略）\n");
         for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
         u.append('\n');
-        u.append("【Текущее состояние】Шаг ").append(step).append("（上限 ").append(max).append("）\n");
+        u.append("【Текущее состояние】Шаг ").append(step).append("（лимит ").append(max).append(" шагов）\n");
         if (max - step < 5)
-            u.append("⚠️ Осталось ").append(max - step + 1).append("了：优先完成最核心的目标；如果完成不了，用 done 告诉用户进展到哪一步、还差什么。\n");
+            u.append("⚠️ Осталось ").append(max - step + 1).append(" шагов: сначала выполни главную цель. Если не успеваешь, сообщи через done о прогрессе и оставшихся действиях.\n");
         u.append("Открытое приложение: ").append(sc.appLabel).append(" (").append(sc.pkg).append(")\n");
         u.append("Размер экрана: ").append(sc.w).append("×").append(sc.h).append(" пикселей\n");
         if (sc.keyboardUp) u.append("Состояние ввода: клавиатура открыта, поле ввода в фокусе. Можно использовать type без element.\n");
