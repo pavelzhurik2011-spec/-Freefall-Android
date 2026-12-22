@@ -913,9 +913,17 @@ public class AgentService extends AccessibilityService {
         }
     }
 
+    // Russian speech spellings and common names mapped to launcher labels.
     static final String[][] ALIASES = {
-            {"b站", "哔哩哔哩"}, {"bilibili", "哔哩哔哩"}, {"推特", "x"}, {"twitter", "x"},
-            {"油管", "youtube"}, {"浏览器", "浏览器"}, {"相机", "相机"}, {"商店", "应用商店"},
+            {"геометри деш", "geometry dash"}, {"геометри дэш", "geometry dash"},
+            {"геометридаш", "geometry dash"}, {"geometry dash", "geometry dash"},
+            {"майнкрафт", "minecraft"}, {"телеграм", "telegram"}, {"телега", "telegram"}, {"тг", "telegram"},
+            {"ютуб", "youtube"}, {"дискорд", "discord"}, {"роблокс", "roblox"},
+            {"стендофф", "standoff 2"}, {"стендофф 2", "standoff 2"},
+            {"геншин", "genshin impact"}, {"геншин импакт", "genshin impact"},
+            {"браузер", "browser"}, {"интернет", "browser"}, {"камера", "camera"},
+            {"галерея", "gallery"}, {"настройки", "settings"}, {"плей маркет", "play store"},
+            {"билибили", "bilibili"}, {"твиттер", "x"}, {"икс", "x"},
     };
 
     /** Launch Android's system Settings directly without asking the model to find its icon. */
@@ -942,19 +950,24 @@ public class AgentService extends AccessibilityService {
 
     String openApp(String name) {
         if (name == null || name.trim().length() == 0) return "Ошибка: не указано название приложения";
-        String q = name.trim().toLowerCase(Locale.ROOT);
+        String q = normalizeAppName(name);
         String alt = null;
-        for (String[] al : ALIASES) if (al[0].equals(q)) alt = al[1].toLowerCase(Locale.ROOT);
+        for (String[] al : ALIASES) {
+            if (normalizeAppName(al[0]).equals(q)) { alt = normalizeAppName(al[1]); break; }
+        }
         PackageManager pm = getPackageManager();
         Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
+        List<ResolveInfo> list = pm.queryIntentActivities(i, PackageManager.MATCH_DEFAULT_ONLY);
         ResolveInfo best = null;
         int bestScore = 0;
         StringBuilder names = new StringBuilder();
         for (ResolveInfo ri : list) {
-            String lab = ri.loadLabel(pm).toString();
-            if (names.length() < 900) names.append(lab).append('、');
-            int s = Math.max(score(lab, ri.activityInfo.packageName, q), alt == null ? 0 : score(lab, ri.activityInfo.packageName, alt));
+            if (ri == null || ri.activityInfo == null) continue;
+            CharSequence label = ri.loadLabel(pm);
+            String lab = label == null ? ri.activityInfo.packageName : label.toString();
+            if (names.length() < 900) names.append(lab).append(", ");
+            int s = Math.max(score(lab, ri.activityInfo.packageName, q),
+                    alt == null ? 0 : score(lab, ri.activityInfo.packageName, alt));
             if (s > bestScore) {
                 bestScore = s;
                 best = ri;
@@ -980,12 +993,20 @@ public class AgentService extends AccessibilityService {
         return "Попытался открыть «" + best.loadLabel(pm) + "». Если экран не изменится, запуск мог быть заблокирован системой — попробуй открыть приложение с главного экрана.";
     }
 
+    static String normalizeAppName(String value) {
+        if (value == null) return "";
+        String q = value.toLowerCase(Locale.ROOT).trim().replace('ё', 'е');
+        return q.replaceAll("[^\\p{L}\\p{N}]+", "");
+    }
+
     static int score(String label, String pkg, String q) {
-        String l = label.toLowerCase(Locale.ROOT);
-        if (l.equals(q)) return 100;
-        if (l.contains(q)) return 80 - Math.min(30, l.length() - q.length());
-        if (l.length() >= 2 && q.contains(l)) return 60;
-        if (pkg.toLowerCase(Locale.ROOT).contains(q) && q.length() >= 3) return 50;
+        String l = normalizeAppName(label);
+        String p = normalizeAppName(pkg);
+        if (q.length() == 0) return 0;
+        if (l.equals(q)) return 120;
+        if (l.contains(q)) return 95 - Math.min(25, l.length() - q.length());
+        if (q.contains(l) && l.length() >= 4) return 75;
+        if (p.contains(q) && q.length() >= 3) return 65;
         return 0;
     }
 
