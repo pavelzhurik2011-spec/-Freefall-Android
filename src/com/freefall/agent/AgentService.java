@@ -280,7 +280,7 @@ public class AgentService extends AccessibilityService {
                 sc.sh = full.getHeight();
             }
         }
-        sc.scale = Math.min(1f, 720f / Math.min(sc.sw, sc.sh));
+        sc.scale = Math.min(1f, 680f / Math.min(sc.sw, sc.sh));
         sc.w = Math.round(sc.sw * sc.scale);
         sc.h = Math.round(sc.sh * sc.scale);
         if (full != null) {
@@ -288,7 +288,7 @@ public class AgentService extends AccessibilityService {
             if (sm != full) full.recycle();
             sc.shot = sm;
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            sm.compress(Bitmap.CompressFormat.JPEG, 70, bo);
+            sm.compress(Bitmap.CompressFormat.JPEG, 62, bo);
             sc.b64 = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
         }
         dumpNodes(sc);
