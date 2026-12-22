@@ -635,7 +635,7 @@ public class MainActivity extends Activity implements Bus.Listener {
     void testControl() {
         final AgentService s = AgentService.instance;
         if (s == null) {
-            Bus.post(Bus.ERROR, "手机控制（无障碍服务）还没开启，点上方「Открыть настройки」。");
+            Bus.post(Bus.ERROR, "Управление телефоном (специальные возможности) ещё не включено. Нажми «Открыть настройки» выше.");
             return;
         }
         if (testing || Agent.running()) return;
