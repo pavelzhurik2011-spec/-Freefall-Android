@@ -64,9 +64,38 @@ class Handler(BaseHTTPRequestHandler):
             with tempfile.TemporaryDirectory(prefix="freefall-") as td:
                 root = Path(td); schema = root / "schema.json"; output = root / "answer.json"
                 schema.write_text(json.dumps(SCHEMA), encoding="utf-8")
-                cmd = ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "--json",
-                       "--skip-git-repo-check", "--output-schema", str(schema),
-                       "--output-last-message", str(output)]
+                # Match the original FreeFall security model: disable every known
+                # execution/integration feature and explicitly turn off configured MCP servers.
+                features = subprocess.run(["codex", "features", "list"], text=True,
+                                          capture_output=True, timeout=15)
+                if features.returncode != 0:
+                    raise RuntimeError("Не удалось проверить возможности Codex; запуск заблокирован.")
+                available = {line.split()[0] for line in features.stdout.splitlines() if line.strip()}
+                if "shell_tool" not in available:
+                    raise RuntimeError("Эта версия Codex не позволяет отключить shell_tool; обнови Codex.")
+                disabled = ["shell_tool", "unified_exec", "apps", "plugins", "browser_use",
+                            "browser_use_external", "computer_use", "in_app_browser",
+                            "image_generation", "multi_agent", "multi_agent_v2", "memories",
+                            "hooks", "goals", "web_search_request", "web_search_cached",
+                            "standalone_web_search", "skill_mcp_dependency_install",
+                            "request_permissions_tool"]
+                cmd = ["codex", "exec", "--ephemeral", "--sandbox", "read-only",
+                       "--ask-for-approval", "never", "--json", "--skip-git-repo-check",
+                       "--output-schema", str(schema), "--output-last-message", str(output)]
+                for feature in disabled:
+                    if feature in available:
+                        cmd += ["--disable", feature]
+                mcp = subprocess.run(["codex", "mcp", "list", "--json"], text=True,
+                                     capture_output=True, timeout=15)
+                if mcp.returncode != 0:
+                    raise RuntimeError("Не удалось проверить MCP-серверы Codex; запуск заблокирован.")
+                servers = json.loads(mcp.stdout)
+                import re
+                for server in servers:
+                    name = server.get("name", "") if isinstance(server, dict) else ""
+                    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+                        raise RuntimeError("Не удалось безопасно отключить MCP-сервер Codex.")
+                    cmd += ["--config", "mcp_servers.%s.enabled=false" % name]
                 if image_data:
                     image = root / "screen.jpg"
                     image.write_bytes(base64.b64decode(image_data, validate=True))
