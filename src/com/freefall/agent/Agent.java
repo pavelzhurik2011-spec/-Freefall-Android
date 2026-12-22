@@ -150,12 +150,12 @@ public class Agent implements Runnable {
         Agent prev = lastIncomplete;
         String t = text.trim().toLowerCase(Locale.ROOT);
         boolean cont = prev != null && t.length() <= 12
-                && (t.startsWith("继续") || t.startsWith("接着") || t.equals("continue") || t.equals("go on") || t.equals("go"));
+                && (t.startsWith("продолж") || t.startsWith("дальше") || t.equals("继续") || t.startsWith("接着") || t.equals("continue") || t.equals("go on") || t.equals("go"));
         if (cont) {
             a = new Agent(c, prev.task);
             a.continuation = true;
             a.notes.addAll(prev.notes);
-            a.notes.add("上次执行时步数用完被中断了，用户让你接着做。下面的操作记录是上次的，请先看当前屏幕再继续。");
+            a.notes.add("Предыдущая задача была прервана из-за лимита шагов. Пользователь попросил продолжить. Сначала проверь текущий экран, затем продолжай по истории действий.");
             for (String h : prev.history) a.history.add("（上次）" + h);
             a.commitCount.putAll(prev.commitCount);
             a.commitSucceeded = prev.commitSucceeded;
@@ -184,12 +184,12 @@ public class Agent implements Runnable {
     void addNote(String s) {
         synchronized (lock) {
             if (pendingQuestion != null) {
-                notes.add("你问：「" + pendingQuestion + "」 用户回答：「" + s + "」");
+                notes.add("Ты спросил: «" + pendingQuestion + "». Ответ пользователя: «" + s + "».");
                 lastAnswer = s;
                 pendingQuestion = null;
                 lock.notifyAll();
             } else {
-                notes.add("用户在执行过程中补充：「" + s + "」");
+                notes.add("Дополнение пользователя во время выполнения: «" + s + "».");
                 routeOk = false; // the route now depends on extra instructions
             }
         }
@@ -214,8 +214,8 @@ public class Agent implements Runnable {
     static boolean yes(String a) {
         if (a == null) return false;
         String t = a.trim().toLowerCase(Locale.ROOT);
-        if (t.contains("不") || t.contains("别") || t.contains("no")) return false;
-        return t.contains("继续") || t.contains("要") || t.contains("是") || t.contains("好") || t.contains("可以")
+        if (t.contains("нет") || t.contains("не надо") || t.contains("не продолжай") || t.contains("不") || t.contains("别") || t.contains("no")) return false;
+        return t.contains("да") || t.contains("продолж") || t.contains("хорошо") || t.contains("можно") || t.contains("соглас") || t.contains("继续") || t.contains("要") || t.contains("是") || t.contains("好") || t.contains("可以")
                 || t.contains("ok") || t.contains("yes") || t.contains("对");
     }
 
@@ -386,7 +386,7 @@ public class Agent implements Runnable {
                 if (act.equals("ask")) {
                     String q = a.optString("question", a.optString("text", "Нужно твоё подтверждение"));
                     if (askUser(s, q) == null) break;
-                    history.add("Шаг " + step + ": вопрос пользователю «" + Ui.cut(q, 60) + "」并得到了回复");
+                    history.add("Шаг " + step + ": задал пользователю вопрос «" + Ui.cut(q, 60) + "» и получил ответ");
                     step++;
                     break;
                 }
@@ -401,7 +401,7 @@ public class Agent implements Runnable {
                     }
                 }
                 if (a.has("label") && !resolveLabel(s, a, sc)) {
-                    history.add("Шаг " + step + ": на текущем экране не найдено «" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
+                    history.add("Шаг " + step + ": на текущем экране не найдено «" + a.optString("label") + "». Пакет остановлен — нужно заново осмотреть экран.");
                     Bus.post(Bus.INFO, "Не найдено «" + Ui.cut(a.optString("label"), 20) + "», повторно анализирую экран");
                     break;
                 }
@@ -513,8 +513,8 @@ public class Agent implements Runnable {
                 routeOk = false;
                 return HALT;
             }
-            history.add("第" + step + " : ⚠️ 你准备第 " + (same + 1) + " 次执行完全相同的操作（" + describe(a, sc)
-                    + "），已被拦截。请仔细看当前屏幕：如果目标已达成就用 done；否则换一种方法。");
+            history.add("Шаг " + step + ": ⚠️ ИИ пытается повторить одно и то же действие №" + (same + 1) + " (" + describe(a, sc)
+                    + "). Повтор заблокирован. Проверь текущий экран: если цель достигнута, используй done; иначе выбери другой способ.");
             Bus.post(Bus.INFO, "Повторное действие заблокировано — ИИ предложено выбрать другой способ");
             return SKIP;
         }
@@ -534,9 +534,9 @@ public class Agent implements Runnable {
                 if (ans == null) return HALT;
                 if (yes(ans)) {
                     allowedAgain.add(elLabel);
-                    history.add("第" + step + " : 系统拦截了重复的「" + elLabel + "」，用户同意再做一次。");
+                    history.add("Шаг " + step + ": система остановила повтор «" + elLabel + "», пользователь подтвердил повторное выполнение.");
                 } else {
-                    history.add("第" + step + " : 系统拦截了重复的「" + elLabel + "」，用户不同意。说明之前已经完成，不要再做这个操作；如果任务完成就用 done。");
+                    history.add("Шаг " + step + ": система остановила повтор «" + elLabel + "», пользователь отказался. Считай, что действие уже выполнено; не повторяй его.");
                 }
                 return SKIP;
             }
@@ -593,7 +593,7 @@ public class Agent implements Runnable {
                     commitCount.remove(elLabel);
                     commitStep.remove(elLabel);
                 } else if (c0 != null) commitCount.put(elLabel, c0 - 1);
-                result += "；⚠️ 点击后屏幕完全没有变化，可能没点中。确认没有反应的话可以马上再点一次";
+                result += "; ⚠️ после нажатия экран не изменился — возможно, касание не сработало. Сначала проверь экран, не нажимай вслепую повторно.";
             } else if (!changed) {
                 // Never issue a blind second tap: in games and toggle controls it may
                 // trigger the action twice. The next turn must inspect a fresh screenshot.
@@ -601,11 +601,11 @@ public class Agent implements Runnable {
             }
             if (!visualOnly && seen.length() > 0) {
                 String sn = Ui.cut(seen.toString(), 120);
-                result += "；出现提示：「" + sn + "」";
+                result += "; появилось сообщение: «" + sn + "»";
                 if (sn.matches(SUCCESS_RE) && lastCommit != null) {
                     commitSucceeded = true;
-                    result += " ✅ 说明「" + lastCommit + "」已经成功，不要再重复";
-                    Bus.post(Bus.INFO, "检测到成功提示：" + Ui.cut(sn, 40));
+                    result += " ✅ действие «" + lastCommit + "» подтверждено, не повторяй его";
+                    Bus.post(Bus.INFO, "Обнаружено подтверждение успеха: " + Ui.cut(sn, 40));
                 }
                 }
             }
@@ -613,12 +613,12 @@ public class Agent implements Runnable {
             s.waitForIdle(120, 220, 850);
         }
 
-        String why = currentThought.length() > 0 ? "（当时的想法：" + Ui.cut(currentThought, 70) + "）" : "";
+        String why = currentThought.length() > 0 ? "(план ИИ: " + Ui.cut(currentThought, 70) + ")" : "";
         currentThought = ""; // only attach to the first action of a batch
-        history.add("第" + step + " : " + desc + " → " + result + why);
-        runLog.append("  执行：").append(desc);
-        if (a.has("element")) runLog.append(" 目标元素=").append(elementLine(sc, a.optInt("element", -1)));
-        runLog.append("\n  结果：").append(result).append('\n');
+        history.add("Шаг " + step + ": " + desc + " → " + result + " " + why);
+        runLog.append("  Действие: ").append(desc);
+        if (a.has("element")) runLog.append(" целевой элемент=").append(elementLine(sc, a.optInt("element", -1)));
+        runLog.append("\n  Результат: ").append(result).append('\n');
         boolean failed = result.startsWith("失败") || result.contains("失败") || result.startsWith("执行出错")
                 || result.startsWith("没找到") || result.startsWith("未知动作");
         if (failed) Bus.post(Bus.INFO, Ui.cut(result, 120));
@@ -678,7 +678,7 @@ public class Agent implements Runnable {
     /** Replay a remembered route without asking the AI. Returns the next step number. */
     int replay(JSONArray saved, int step, int max) throws Exception {
         AgentService s = AgentService.instance;
-        Bus.post(Bus.INFO, "⚡ 这个任务之前成功过，按记住的路线快速执行（" + saved.length() + "），不调用 AI");
+        Bus.post(Bus.INFO, "⚡ Эта задача уже выполнялась успешно. Повторяю сохранённый маршрут (" + saved.length() + " шагов) без вызова ИИ.");
         int done = 0;
         for (int i = 0; i < saved.length() && step <= max && !stopped; i++) {
             JSONObject r = saved.optJSONObject(i);
@@ -687,23 +687,23 @@ public class Agent implements Runnable {
             if (isVerification(sc)) break;
             JSONObject a = fromRouteEntry(r, sc);
             if (a.has("label") && !resolveLabel(s, a, sc)) {
-                history.add("(повтор маршрута) шаг " + step + " : 记住的路线里要点「" + a.optString("label") + "」，但当前屏幕找不到，从这里开始由你接手");
+                history.add("(повтор маршрута) шаг " + step + ": на текущем экране не найден элемент «" + a.optString("label") + "». Дальше продолжит ИИ.");
                 break;
             }
             sc = s.lastScreen(sc);
             int res = runAction(s, a, sc, step);
             step++;
             if (res != OK) {
-                history.add("（Повтор маршрута）上一步没有成功，从这里开始由你接手");
+                history.add("(повтор маршрута) предыдущий шаг не удался. Дальше продолжит ИИ.");
                 break;
             }
             done++;
         }
         if (done == saved.length()) {
             Bus.post(Bus.INFO, "Маршрут повторён. ИИ проверит результат.");
-            history.add("（以上是按记住的路线自动执行的步骤，已经全部完成。请看当前屏幕确认任务是否完成；完成就直接 done）");
+            history.add("(выше перечислены шаги сохранённого маршрута. Проверь текущий экран и подтверди выполнение цели; если цель достигнута, используй done.)");
         } else if (!stopped) {
-            Bus.post(Bus.INFO, "界面和上次不一样，改由 AI 接着做（已Повтор маршрута " + done + "）");
+            Bus.post(Bus.INFO, "Экран отличается от предыдущего. ИИ продолжит задачу (повторено шагов: " + done + ").");
         }
         return step;
     }
@@ -716,17 +716,17 @@ public class Agent implements Runnable {
                 ver = ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName;
             } catch (Exception ignored) {
             }
-            sb.append("Freefall ").append(ver).append(" 运行记录 · ")
+            sb.append("FreeFall ").append(ver).append(" · журнал выполнения · ")
                     .append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new java.util.Date()))
-                    .append("\n模型：").append(Prefs.model(ctx)).append(" · 截图：").append(Prefs.sendShot(ctx) ? "开" : "关")
-                    .append("\n任务：").append(task)
-                    .append("\n结果：").append(stopped ? "被用户停止" : outcome).append('\n');
+                    .append("\nМодель: ").append(Prefs.model(ctx)).append(" · снимки экрана: ").append(Prefs.sendShot(ctx) ? "вкл." : "выкл.")
+                    .append("\nЗадача: ").append(task)
+                    .append("\nРезультат: ").append(stopped ? "остановлено пользователем" : outcome).append('\n');
             synchronized (lock) {
-                for (String n : notes) sb.append("用户消息：").append(n).append('\n');
+                for (String n : notes) sb.append("Сообщение пользователя: ").append(n).append('\n');
             }
             sb.append(runLog);
             if (runLog.length() == 0) for (String h : history) sb.append(h).append('\n');
-            String out = sb.length() > 40000 ? sb.substring(0, 2000) + "\n……（中间省略）……\n" + sb.substring(sb.length() - 36000) : sb.toString();
+            String out = sb.length() > 40000 ? sb.substring(0, 2000) + "\n……(часть журнала пропущена)…\n" + sb.substring(sb.length() - 36000) : sb.toString();
             ctx.getSharedPreferences("cfg", 0).edit().putString("lastLog", out).apply();
         } catch (Throwable ignored) {
         }
@@ -736,7 +736,7 @@ public class Agent implements Runnable {
         if (!Routes.enabled(ctx) || continuation) return;
         if (!routeOk || route.length() == 0 || route.length() > 40) return;
         Routes.put(ctx, task, route);
-        Bus.post(Bus.INFO, "Маршрут действий сохранён (" + route.length() + "），下次同样的任务会更快");
+        Bus.post(Bus.INFO, "Маршрут действий сохранён (" + route.length() + " шагов). В следующий раз такая задача выполнится быстрее.");
     }
 
     // ===================== prompts =====================
@@ -785,7 +785,7 @@ public class Agent implements Runnable {
         u.append("【Выполненные действия】\n");
         if (history.isEmpty()) u.append("(действий пока нет)\n");
         int from = Math.max(0, history.size() - 12);
-        if (from > 0) u.append("(предыдущие ").append(from).append("已省略）\n");
+        if (from > 0) u.append("(предыдущие ").append(from).append(" шагов пропущено)\n");
         for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
         u.append('\n');
         u.append("【Текущее состояние】Шаг ").append(step).append("（лимит ").append(max).append(" шагов）\n");
@@ -928,19 +928,19 @@ public class Agent implements Runnable {
         }
         switch (act) {
             case "tap":
-            case "click": return "点击 " + target;
-            case "long_press": return "长按 " + target;
+            case "click": return "Нажать " + target;
+            case "long_press": return "Удерживать " + target;
             case "hold": return "Удерживать нажатие " + target + " (" + a.optLong("ms", 1000) + " мс)";
-            case "set_value": return "把 " + target + " 设为 " + a.optString("value");
-            case "type": return "输入「" + Ui.cut(a.optString("text"), 30) + "」" + (a.optBoolean("enter") ? " 并回车" : "");
-            case "swipe": return "滑动";
-            case "scroll": return "滚动 " + a.optString("direction", "down");
-            case "open_app": return "打开应用「" + a.optString("name") + "」";
-            case "back": return "返回";
-            case "home": return "回到桌面";
-            case "recents": return "最近任务";
-            case "notifications": return "下拉通知栏";
-            case "wait": return "等待 " + a.optDouble("seconds", 2) + " 秒";
+            case "set_value": return "Установить для " + target + " значение " + a.optString("value");
+            case "type": return "Ввести «" + Ui.cut(a.optString("text"), 30) + "»" + (a.optBoolean("enter") ? " и нажать Enter" : "");
+            case "swipe": return "Свайп";
+            case "scroll": return "Прокрутить " + a.optString("direction", "down");
+            case "open_app": return "Открыть приложение «" + a.optString("name") + "»";
+            case "back": return "Назад";
+            case "home": return "На главный экран";
+            case "recents": return "Последние приложения";
+            case "notifications": return "Открыть панель уведомлений";
+            case "wait": return "Подождать " + a.optDouble("seconds", 2) + " сек.";
             default: return act;
         }
     }
@@ -970,7 +970,7 @@ public class Agent implements Runnable {
     static String elementLine(AgentService.Screen sc, int id) {
         String prefix = "[" + id + "] ";
         for (String line : sc.elements.split("\n")) if (line.startsWith(prefix)) return line;
-        return "#" + id + "（不在列表中）";
+        return "#" + id + " (нет в списке)";
     }
 
     static String lineFor(AgentService.Screen sc, int id) {
