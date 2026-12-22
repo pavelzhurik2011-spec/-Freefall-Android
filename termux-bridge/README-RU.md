@@ -8,10 +8,13 @@
    `codex login status`
 2. Установи Python, если его нет:
    `pkg install python -y`
-3. Скачай актуальный `codex_bridge.py` из этой папки репозитория в Termux.
+3. Скачай актуальный файл одной командой:
+   `curl -L https://raw.githubusercontent.com/pavelzhurik2011-spec/-Freefall-Android/main/termux-bridge/codex_bridge.py -o codex_bridge.py`
 4. Запусти:
    `python codex_bridge.py`
-5. Не закрывай Termux во время работы FreeFall.
+5. Во втором окне Termux можно проверить мост:
+   `curl http://127.0.0.1:8765/health`
+6. Не закрывай Termux во время работы FreeFall.
 
 Мост слушает только `127.0.0.1:8765` и не публикует порт в интернет. Он использует постоянный процесс `codex app-server`, а для каждого запроса создаёт отдельный временный поток Codex. Скриншот передаётся как изображение, а ответ возвращается через отдельный инструмент `freefall_commands` в структурированном JSON.
 
