@@ -267,7 +267,7 @@ public class AgentService extends AccessibilityService {
         Bitmap full = null;
         if (wantShot) {
             setOverlayVisible(false);
-            sleep(60);
+            // setOverlayVisible already waits for the UI thread; two display frames are enough here.
             try {
                 full = capture();
             } catch (Exception e) {
@@ -1208,6 +1208,6 @@ public class AgentService extends AccessibilityService {
             l.await(1, TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {
         }
-        if (!visible) sleep(140); // a few frames, so screenshots and taps no longer see it
+        if (!visible) sleep(34); // allow two display frames for the overlay to disappear
     }
 }
