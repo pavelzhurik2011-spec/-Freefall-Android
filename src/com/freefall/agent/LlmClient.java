@@ -3,6 +3,7 @@ package com.freefall.agent;
 import android.content.Context;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -12,69 +13,148 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/** Minimal client for any OpenAI-compatible /chat/completions endpoint. */
+/** OpenAI-compatible Chat Completions client. */
 public class LlmClient {
 
     public static String chat(Context c, JSONArray messages) throws Exception {
         if (Prefs.provider(c) == 10) return CodexBridgeClient.chat(messages);
+
         String base = Prefs.baseUrl(c).trim();
         while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        if (base.length() == 0) throw new IOException("还没有填写接口地址（Base URL）");
-        String url = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
+        if (base.length() == 0) throw new IOException("Не указан Base URL API.");
+        String model = Prefs.model(c).trim();
+        if (model.length() == 0) throw new IOException("Не указана модель ИИ.");
 
+        String url = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
         JSONObject body = new JSONObject();
-        body.put("model", Prefs.model(c).trim());
+        body.put("model", model);
         body.put("messages", messages);
         body.put("stream", false);
         byte[] payload = body.toString().getBytes("UTF-8");
 
-        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
-        con.setConnectTimeout(20000);
-        con.setReadTimeout(150000);
-        con.setRequestMethod("POST");
-        con.setDoOutput(true);
-        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        con.setRequestProperty("Accept", "application/json");
         String key = Prefs.apiKey(c).trim();
         if (key.length() == 0) throw new IOException("Не указан API Key. Вставьте ключ выбранного ИИ-сервиса в настройках.");
-        con.setRequestProperty("Authorization", "Bearer " + key);
-        // Google Gemini accepts its API key through x-goog-api-key as well.
-        if (url.contains("generativelanguage.googleapis.com")) con.setRequestProperty("x-goog-api-key", key);
-        if (url.contains("anthropic.com")) con.setRequestProperty("x-api-key", key);
-        if (url.contains("openrouter.ai")) con.setRequestProperty("X-Title", "Freefall");
-        con.setFixedLengthStreamingMode(payload.length);
 
-        OutputStream os = con.getOutputStream();
-        os.write(payload);
-        os.close();
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(150000);
+            con.setRequestMethod("POST");
+            con.setDoOutput(true);
+            con.setUseCaches(false);
+            con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            con.setRequestProperty("Accept", "application/json");
+            con.setRequestProperty("User-Agent", "FreeFall-Android");
+            con.setRequestProperty("Authorization", "Bearer " + key);
+            if (url.contains("generativelanguage.googleapis.com")) con.setRequestProperty("x-goog-api-key", key);
+            if (url.contains("anthropic.com")) con.setRequestProperty("x-api-key", key);
+            if (url.contains("openrouter.ai")) con.setRequestProperty("X-Title", "Freefall");
+            con.setFixedLengthStreamingMode(payload.length);
 
-        int code = con.getResponseCode();
-        InputStream is = code >= 400 ? con.getErrorStream() : con.getInputStream();
-        String resp = is == null ? "" : read(is);
-        con.disconnect();
-        if (code >= 400) throw new HttpError(code, "HTTP " + code + "：" + Ui.cut(errorText(resp), 300));
+            OutputStream os = con.getOutputStream();
+            try {
+                os.write(payload);
+                os.flush();
+            } finally {
+                os.close();
+            }
 
-        JSONObject j = new JSONObject(resp);
-        JSONObject usage = j.optJSONObject("usage");
-        if (usage != null) Balance.addUsage(c, usage.optLong("prompt_tokens", 0), usage.optLong("completion_tokens", 0));
-        JSONArray choices = j.optJSONArray("choices");
-        if (choices == null || choices.length() == 0)
-            throw new IOException("返回里没有 choices：" + Ui.cut(resp, 200));
-        JSONObject msg = choices.getJSONObject(0).getJSONObject("message");
-        Object content = msg.opt("content");
-        String text;
+            int code = con.getResponseCode();
+            InputStream is = code >= 400 ? con.getErrorStream() : con.getInputStream();
+            String resp = is == null ? "" : read(is);
+
+            if (code >= 400) {
+                String detail = errorText(resp);
+                if (detail.length() == 0) detail = "Сервис не вернул описание ошибки.";
+                throw new HttpError(code, "HTTP " + code + ": " + Ui.cut(detail, 350));
+            }
+            if (resp.trim().length() == 0) throw new IOException("API вернул пустой ответ. Проверьте адрес и модель.");
+
+            JSONObject result;
+            try {
+                result = new JSONObject(resp);
+            } catch (JSONException e) {
+                if (looksLikeHtml(resp)) {
+                    throw new IOException("Сервис вернул HTML вместо JSON. Проверьте Base URL: нужен API-адрес, заканчивающийся на /v1, а не адрес сайта.");
+                }
+                throw new IOException("Не удалось разобрать ответ API как JSON: " + Ui.cut(resp, 220));
+            }
+
+            JSONObject usage = result.optJSONObject("usage");
+            if (usage != null) {
+                Balance.addUsage(c, usage.optLong("prompt_tokens", 0), usage.optLong("completion_tokens", 0));
+            }
+
+            JSONArray choices = result.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) {
+                String detail = errorText(resp);
+                throw new IOException(detail.length() > 0
+                        ? "API не вернул choices: " + Ui.cut(detail, 250)
+                        : "API ответил, но не вернул choices. Возможно, этот endpoint не поддерживает /chat/completions.");
+            }
+
+            JSONObject choice = choices.optJSONObject(0);
+            if (choice == null) throw new IOException("API вернул пустой первый вариант ответа.");
+            JSONObject msg = choice.optJSONObject("message");
+            String answer = msg == null ? "" : readContent(msg.opt("content"));
+            if (answer.length() == 0 && msg != null) {
+                String refusal = msg.optString("refusal", "").trim();
+                if (refusal.length() > 0) answer = refusal;
+            }
+            if (answer.length() == 0) {
+                // Some compatible gateways return the legacy completion field.
+                answer = choice.optString("text", "").trim();
+            }
+            if (answer.length() == 0) {
+                String finish = choice.optString("finish_reason", "");
+                throw new IOException("Модель вернула пустой текст ответа"
+                        + (finish.length() > 0 ? " (finish_reason: " + finish + ")" : "")
+                        + ". Проверьте, поддерживает ли модель Chat Completions.");
+            }
+            return answer;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+    private static String readContent(Object content) {
+        if (content == null || content == JSONObject.NULL) return "";
+        if (content instanceof String) return ((String) content).trim();
         if (content instanceof JSONArray) {
             StringBuilder sb = new StringBuilder();
-            JSONArray arr = (JSONArray) content;
-            for (int i = 0; i < arr.length(); i++) {
-                JSONObject part = arr.optJSONObject(i);
-                if (part != null) sb.append(part.optString("text", ""));
+            JSONArray parts = (JSONArray) content;
+            for (int i = 0; i < parts.length(); i++) {
+                Object item = parts.opt(i);
+                if (item instanceof JSONObject) {
+                    JSONObject part = (JSONObject) item;
+                    String type = part.optString("type", "");
+                    if (type.length() == 0 || type.contains("text")) {
+                        String value = part.optString("text", "");
+                        if (value.length() == 0) value = part.optString("content", "");
+                        if (value.length() > 0) {
+                            if (sb.length() > 0) sb.append("\n");
+                            sb.append(value);
+                        }
+                    }
+                } else if (item instanceof String) {
+                    if (sb.length() > 0) sb.append("\n");
+                    sb.append((String) item);
+                }
             }
-            text = sb.toString();
-        } else {
-            text = content == null || content == JSONObject.NULL ? "" : content.toString();
+            return sb.toString().trim();
         }
-        return text;
+        if (content instanceof JSONObject) {
+            JSONObject obj = (JSONObject) content;
+            return obj.optString("text", obj.optString("content", "")).trim();
+        }
+        return content.toString().trim();
+    }
+
+    private static boolean looksLikeHtml(String value) {
+        String s = value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT);
+        return s.startsWith("<!doctype html") || s.startsWith("<html") || s.startsWith("<head")
+                || s.startsWith("<body") || s.contains("<html>");
     }
 
     public static class HttpError extends IOException {
@@ -86,23 +166,35 @@ public class LlmClient {
     }
 
     static String errorText(String resp) {
+        if (resp == null || resp.trim().length() == 0) return "";
         try {
             JSONObject j = new JSONObject(resp);
             Object e = j.opt("error");
-            if (e instanceof JSONObject) return ((JSONObject) e).optString("message", resp);
-            if (e != null) return e.toString();
-            if (j.has("message")) return j.optString("message");
+            if (e instanceof JSONObject) {
+                JSONObject error = (JSONObject) e;
+                String message = error.optString("message", "").trim();
+                if (message.length() > 0) return message;
+                String type = error.optString("type", "").trim();
+                if (type.length() > 0) return type;
+            }
+            if (e != null && e != JSONObject.NULL) return e.toString();
+            String message = j.optString("message", "").trim();
+            if (message.length() > 0) return message;
         } catch (Exception ignored) {
         }
-        return resp;
+        if (looksLikeHtml(resp)) return "Сервер вернул HTML-страницу вместо JSON API.";
+        return Ui.cut(resp.trim(), 350);
     }
 
     static String read(InputStream is) throws IOException {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
-        is.close();
+        try {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+        } finally {
+            is.close();
+        }
         return bo.toString("UTF-8");
     }
 }
