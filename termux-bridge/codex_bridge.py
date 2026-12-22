@@ -94,16 +94,19 @@ class Codex:
         self.lines, self.stderr = queue.Queue(), queue.Queue()
         threading.Thread(target=self._reader, args=(self.proc.stdout, self.lines), daemon=True).start()
         threading.Thread(target=self._reader, args=(self.proc.stderr, self.stderr), daemon=True).start()
-        self.rpc("initialize", {
-            "clientInfo": {"name": "freefall-android", "title": "FreeFall Android", "version": "1.0"},
-            "capabilities": {"experimentalApi": True}
-        }, 30)
-        self.notify("initialized")
-        account = self.rpc("account/read", {}, 30)
-        if not isinstance(account, dict) or not account.get("account"):
+        try:
+            self.rpc("initialize", {
+                "clientInfo": {"name": "freefall-android", "title": "FreeFall Android", "version": "1.0"},
+                "capabilities": {"experimentalApi": True}
+            }, 30)
+            self.notify("initialized")
+            account = self.rpc("account/read", {}, 30)
+            if not isinstance(account, dict) or not account.get("account"):
+                raise RuntimeError("Codex не видит авторизованный аккаунт. Проверь codex login status в Termux.")
+            self.verify_mcp()
+        except Exception:
             self.stop()
-            raise RuntimeError("Codex не видит авторизованный аккаунт. Проверь codex login status в Termux.")
-        self.verify_mcp()
+            raise
 
     @staticmethod
     def _reader(stream, target):
