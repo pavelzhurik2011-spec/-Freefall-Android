@@ -311,7 +311,7 @@ public class Agent implements Runnable {
             String fp = fingerprint(sc);
             if (lastFingerprint != null && !history.isEmpty() && fp.equals(lastFingerprint)) {
                 int i = history.size() - 1;
-                if (!history.get(i).contains("屏幕没有变化")) history.set(i, history.get(i) + "（屏幕没有变化）");
+                if (!history.get(i).contains("экран не изменился")) history.set(i, history.get(i) + "（экран не изменился）");
             }
             lastFingerprint = fp;
 
@@ -326,13 +326,13 @@ public class Agent implements Runnable {
                 boolean retryable = !(e instanceof LlmClient.HttpError)
                         || ((LlmClient.HttpError) e).code == 429 || ((LlmClient.HttpError) e).code >= 500;
                 if (retryable && apiFailures < 3 && !stopped) {
-                    Bus.post(Bus.INFO, "AI 接口暂时失败，重试中：" + Ui.cut(e.getMessage(), 80));
+                    Bus.post(Bus.INFO, "Сбой API ИИ, повторная попытка: " + Ui.cut(e.getMessage(), 80));
                     AgentService.sleep(3000L * apiFailures);
                     continue;
                 }
                 Bus.post(Bus.ERROR, "Ошибка запроса к ИИ: " + e.getMessage()
-                        + (e.getMessage() != null && e.getMessage().contains("image") ? "\n（这个模型可能不支持图片，可在设置里关闭“发送截图”）" : ""));
-                s.overlayStatus("AI 调用失败");
+                        + (e.getMessage() != null && e.getMessage().contains("image") ? "\n(возможно, модель не поддерживает изображения — отключи отправку снимков в настройках)" : ""));
+                s.overlayStatus("Ошибка вызова ИИ");
                 routeOk = false;
                 return;
             }
@@ -363,10 +363,10 @@ public class Agent implements Runnable {
             }
             badFormat = 0;
             String thought = obj.optString("thought", "").trim();
-            if (thought.length() > 0) Bus.post(Bus.THOUGHT, thought + (acts.size() > 1 ? "（连续 " + acts.size() + " 个动作）" : ""));
-            runLog.append("\n[AI 第").append(aiCalls).append("次 · 第").append(step).append("步] 前台=").append(sc.appLabel)
-                    .append(sc.keyboardUp ? " 键盘已弹出" : "").append("\n  想法：").append(thought)
-                    .append("\n  计划：").append(obj.has("actions") ? obj.optJSONArray("actions").toString() : obj.toString()).append('\n');
+            if (thought.length() > 0) Bus.post(Bus.THOUGHT, thought + (acts.size() > 1 ? " (подряд " + acts.size() + " 个动作）" : ""));
+            runLog.append("\n[Запрос ИИ №").append(aiCalls).append(" · шаг №").append(step).append(" ] Приложение=").append(sc.appLabel)
+                    .append(sc.keyboardUp ? " · клавиатура открыта" : "").append("\n  План: ").append(thought)
+                    .append("\n  Действия: ").append(obj.has("actions") ? obj.optJSONArray("actions").toString() : obj.toString()).append('\n');
 
             currentThought = thought;
             String planFp = fp;
@@ -375,18 +375,18 @@ public class Agent implements Runnable {
                 String act = a.optString("action", "").trim();
 
                 if (act.equals("done") || act.equals("finish") || act.equals("answer")) {
-                    String ans = a.optString("answer", a.optString("text", a.optString("summary", "完成")));
+                    String ans = a.optString("answer", a.optString("text", a.optString("summary", "Готово")));
                     Bus.post(Bus.ANSWER, ans);
                     speakResult(s, ans);
                     s.overlayStatus("✓ " + Ui.cut(ans, 40));
-                    outcome = "完成：" + ans;
+                    outcome = "Выполнено: " + ans;
                     finished = true;
                     break;
                 }
                 if (act.equals("ask")) {
-                    String q = a.optString("question", a.optString("text", "需要你确认一下"));
+                    String q = a.optString("question", a.optString("text", "Нужно твоё подтверждение"));
                     if (askUser(s, q) == null) break;
-                    history.add("第" + step + "步：向用户提问「" + Ui.cut(q, 60) + "」并得到了回复");
+                    history.add("第" + step + " : 向用户提问「" + Ui.cut(q, 60) + "」并得到了回复");
                     step++;
                     break;
                 }
@@ -396,12 +396,12 @@ public class Agent implements Runnable {
                     sc = s.observe(false);
                     if (isVerification(sc)) break;
                     if (a.has("element") && !a.has("label") && !fingerprint(sc).equals(planFp)) {
-                        history.add("第" + step + "步：计划里的后续动作用了旧的元素编号，但屏幕已经变了，已停止后续动作，请重新看屏幕");
+                        history.add("第" + step + " : 计划里的后续动作用了旧的元素编号，但屏幕已经变了，已停止后续动作，请重新看屏幕");
                         break;
                     }
                 }
                 if (a.has("label") && !resolveLabel(s, a, sc)) {
-                    history.add("第" + step + "步：在当前屏幕上找不到「" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
+                    history.add("第" + step + " : 在当前屏幕上找不到「" + a.optString("label") + "」，已停止后续动作，请重新看屏幕");
                     Bus.post(Bus.INFO, "Не найдено «" + Ui.cut(a.optString("label"), 20) + "», повторно анализирую экран");
                     break;
                 }
@@ -419,14 +419,14 @@ public class Agent implements Runnable {
 
         long secs = (System.currentTimeMillis() - t0) / 1000;
         if (finished && !stopped) {
-            Bus.post(Bus.INFO, "用时 " + secs + " 秒 · 调用 AI " + aiCalls + " 次 · 执行 " + (step - 1) + " 步");
+            Bus.post(Bus.INFO, "Время: " + secs + " сек. · запросов к ИИ: " + aiCalls + " · выполнено действий: " + (step - 1) + "");
             saveRoute();
             lastIncomplete = null;
         } else if (!stopped) {
-            Bus.post(Bus.INFO, "已用完 " + max + " 步，正在让 AI 汇报进度…");
+            Bus.post(Bus.INFO, "Достигнут лимит " + max + "，正在让 AI 汇报进度…");
             String report = finalReport();
             outcome = "Лимит шагов исчерпан: " + report;
-            Bus.post(Bus.ANSWER, report + "\n\n（步数用完了。回复「继续」可以接着做；也可以在设置里调大步数上限）");
+            Bus.post(Bus.ANSWER, report + "\n\n(лимит шагов исчерпан. Ответь «продолжить», чтобы продолжить, или увеличь лимит в настройках)");
             AgentService sv = AgentService.instance;
             if (sv != null) {
                 sv.speak(report);
@@ -439,10 +439,10 @@ public class Agent implements Runnable {
     /** Returns true if a verification screen was handed to the user (caller should re-observe). */
     boolean handleVerification(AgentService s, AgentService.Screen sc, int step) throws InterruptedException {
         if (!isVerification(sc)) return false;
-        Bus.post(Bus.INFO, "检测到安全验证（滑块/验证码），Freefall 不会代替你操作验证");
-        String ans = askUser(s, "「" + sc.appLabel + "」弹出了安全验证（比如滑块或验证码），需要你亲自完成。完成后回复「好了」我再继续；想结束就点停止。");
+        Bus.post(Bus.INFO, "Обнаружена проверка безопасности. FreeFall не будет проходить её вместо тебя.");
+        String ans = askUser(s, "「" + sc.appLabel + "」появилась проверка безопасности. Выполни её самостоятельно и ответь «готово», чтобы я продолжил. Для завершения нажми «Остановить».»");
         if (ans == null) return true;
-        history.add("第" + step + "步：出现安全验证，已交给用户亲自完成（用户回复：" + Ui.cut(ans, 20) + "）");
+        history.add("第" + step + " : 出现安全验证，已交给用户亲自完成（用户回复：" + Ui.cut(ans, 20) + "）");
         return true;
     }
 
@@ -508,14 +508,14 @@ public class Agent implements Runnable {
         if (same >= 2 && !act.equals("wait") && !act.equals("scroll")) {
             stuck++;
             if (stuck >= 2) {
-                Bus.post(Bus.INFO, "AI 一直在重复同一个操作，已自动停止。目标可能已经完成了，看一下屏幕。");
-                s.overlayStatus("已停止：重复操作");
+                Bus.post(Bus.INFO, "ИИ повторял одно и то же действие, поэтому я остановился. Возможно, цель уже достигнута — проверь экран.");
+                s.overlayStatus("Остановлено: повтор действия");
                 routeOk = false;
                 return HALT;
             }
-            history.add("第" + step + "步：⚠️ 你准备第 " + (same + 1) + " 次执行完全相同的操作（" + describe(a, sc)
+            history.add("第" + step + " : ⚠️ 你准备第 " + (same + 1) + " 次执行完全相同的操作（" + describe(a, sc)
                     + "），已被拦截。请仔细看当前屏幕：如果目标已达成就用 done；否则换一种方法。");
-            Bus.post(Bus.INFO, "拦截了一次重复操作，提醒 AI 换方法");
+            Bus.post(Bus.INFO, "Повторное действие заблокировано — ИИ предложено выбрать другой способ");
             return SKIP;
         }
 
@@ -534,9 +534,9 @@ public class Agent implements Runnable {
                 if (ans == null) return HALT;
                 if (yes(ans)) {
                     allowedAgain.add(elLabel);
-                    history.add("第" + step + "步：系统拦截了重复的「" + elLabel + "」，用户同意再做一次。");
+                    history.add("第" + step + " : 系统拦截了重复的「" + elLabel + "」，用户同意再做一次。");
                 } else {
-                    history.add("第" + step + "步：系统拦截了重复的「" + elLabel + "」，用户不同意。说明之前已经完成，不要再做这个操作；如果任务完成就用 done。");
+                    history.add("第" + step + " : 系统拦截了重复的「" + elLabel + "」，用户不同意。说明之前已经完成，不要再做这个操作；如果任务完成就用 done。");
                 }
                 return SKIP;
             }
@@ -615,7 +615,7 @@ public class Agent implements Runnable {
 
         String why = currentThought.length() > 0 ? "（当时的想法：" + Ui.cut(currentThought, 70) + "）" : "";
         currentThought = ""; // only attach to the first action of a batch
-        history.add("第" + step + "步：" + desc + " → " + result + why);
+        history.add("第" + step + " : " + desc + " → " + result + why);
         runLog.append("  执行：").append(desc);
         if (a.has("element")) runLog.append(" 目标元素=").append(elementLine(sc, a.optInt("element", -1)));
         runLog.append("\n  结果：").append(result).append('\n');
@@ -678,7 +678,7 @@ public class Agent implements Runnable {
     /** Replay a remembered route without asking the AI. Returns the next step number. */
     int replay(JSONArray saved, int step, int max) throws Exception {
         AgentService s = AgentService.instance;
-        Bus.post(Bus.INFO, "⚡ 这个任务之前成功过，按记住的路线快速执行（" + saved.length() + " 步），不调用 AI");
+        Bus.post(Bus.INFO, "⚡ 这个任务之前成功过，按记住的路线快速执行（" + saved.length() + "），不调用 AI");
         int done = 0;
         for (int i = 0; i < saved.length() && step <= max && !stopped; i++) {
             JSONObject r = saved.optJSONObject(i);
@@ -687,23 +687,23 @@ public class Agent implements Runnable {
             if (isVerification(sc)) break;
             JSONObject a = fromRouteEntry(r, sc);
             if (a.has("label") && !resolveLabel(s, a, sc)) {
-                history.add("（回放）第" + step + "步：记住的路线里要点「" + a.optString("label") + "」，但当前屏幕找不到，从这里开始由你接手");
+                history.add("(повтор маршрута) шаг " + step + " : 记住的路线里要点「" + a.optString("label") + "」，但当前屏幕找不到，从这里开始由你接手");
                 break;
             }
             sc = s.lastScreen(sc);
             int res = runAction(s, a, sc, step);
             step++;
             if (res != OK) {
-                history.add("（回放）上一步没有成功，从这里开始由你接手");
+                history.add("（Повтор маршрута）上一步没有成功，从这里开始由你接手");
                 break;
             }
             done++;
         }
         if (done == saved.length()) {
-            Bus.post(Bus.INFO, "路线回放完成，让 AI 确认一下结果");
+            Bus.post(Bus.INFO, "Маршрут повторён. ИИ проверит результат.");
             history.add("（以上是按记住的路线自动执行的步骤，已经全部完成。请看当前屏幕确认任务是否完成；完成就直接 done）");
         } else if (!stopped) {
-            Bus.post(Bus.INFO, "界面和上次不一样，改由 AI 接着做（已回放 " + done + " 步）");
+            Bus.post(Bus.INFO, "界面和上次不一样，改由 AI 接着做（已Повтор маршрута " + done + "）");
         }
         return step;
     }
@@ -736,7 +736,7 @@ public class Agent implements Runnable {
         if (!Routes.enabled(ctx) || continuation) return;
         if (!routeOk || route.length() == 0 || route.length() > 40) return;
         Routes.put(ctx, task, route);
-        Bus.post(Bus.INFO, "已记住这次的操作路线（" + route.length() + " 步），下次同样的任务会更快");
+        Bus.post(Bus.INFO, "Маршрут действий сохранён (" + route.length() + "），下次同样的任务会更快");
     }
 
     // ===================== prompts =====================
@@ -745,11 +745,11 @@ public class Agent implements Runnable {
     String finalReport() {
         try {
             StringBuilder u = new StringBuilder();
-            u.append("【用户任务】\n").append(task).append("\n\n【已执行的操作】\n");
+            u.append("【Задача пользователя】\n").append(task).append("\n\n【Выполненные действия】\n");
             int from = Math.max(0, history.size() - 40);
             for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
-            u.append("\n步数已经用完，不能再操作手机了。请根据上面的记录，用 done 动作给用户一段简短汇报："
-                    + "已经完成了什么、还没完成什么、用户自己需要检查或接着做什么。不要编造记录里没有的结果。");
+            u.append("\nЛимит шагов исчерпан, больше нельзя управлять телефоном. По истории выше используй действие done и кратко сообщи пользователю:"
+                    + "что выполнено, что осталось и что пользователю нужно проверить или сделать самому. Не выдумывай результаты.");
             JSONArray m = new JSONArray();
             m.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
             m.put(new JSONObject().put("role", "user").put("content", u.toString()));
@@ -764,7 +764,7 @@ public class Agent implements Runnable {
             }
         } catch (Exception ignored) {
         }
-        StringBuilder sb = new StringBuilder("任务没有在步数内完成。最后几步：\n");
+        StringBuilder sb = new StringBuilder("Задача не завершена в пределах лимита. Последние шаги:\n");
         for (int i = Math.max(0, history.size() - 4); i < history.size(); i++) sb.append("· ").append(Ui.cut(history.get(i), 60)).append('\n');
         return sb.toString().trim();
     }
@@ -774,28 +774,28 @@ public class Agent implements Runnable {
         msgs.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
 
         StringBuilder u = new StringBuilder();
-        u.append("【用户任务】\n").append(task).append("\n\n");
+        u.append("【Задача пользователя】\n").append(task).append("\n\n");
         synchronized (lock) {
             if (!notes.isEmpty()) {
-                u.append("【用户后续消息】\n");
+                u.append("【Дополнительные сообщения пользователя】\n");
                 for (String n : notes) u.append("- ").append(n).append('\n');
                 u.append('\n');
             }
         }
-        u.append("【已执行的操作】\n");
-        if (history.isEmpty()) u.append("（还没有操作）\n");
+        u.append("【Выполненные действия】\n");
+        if (history.isEmpty()) u.append("(действий пока нет)\n");
         int from = Math.max(0, history.size() - 12);
-        if (from > 0) u.append("（更早的 ").append(from).append(" 步已省略）\n");
+        if (from > 0) u.append("(предыдущие ").append(from).append("已省略）\n");
         for (int i = from; i < history.size(); i++) u.append(history.get(i)).append('\n');
         u.append('\n');
-        u.append("【当前状态】第 ").append(step).append(" 步（上限 ").append(max).append(" 步）\n");
+        u.append("【Текущее состояние】Шаг ").append(step).append("（上限 ").append(max).append("）\n");
         if (max - step < 5)
-            u.append("⚠️ 只剩 ").append(max - step + 1).append(" 步了：优先完成最核心的目标；如果完成不了，用 done 告诉用户进展到哪一步、还差什么。\n");
-        u.append("前台应用：").append(sc.appLabel).append(" (").append(sc.pkg).append(")\n");
-        u.append("坐标空间：").append(sc.w).append("×").append(sc.h).append(" 像素\n");
-        if (sc.keyboardUp) u.append("输入状态：键盘已弹出，有输入框处于光标状态，可以直接用 type（不带 element）输入文字。\n");
+            u.append("⚠️ Осталось ").append(max - step + 1).append("了：优先完成最核心的目标；如果完成不了，用 done 告诉用户进展到哪一步、还差什么。\n");
+        u.append("Открытое приложение: ").append(sc.appLabel).append(" (").append(sc.pkg).append(")\n");
+        u.append("Размер экрана: ").append(sc.w).append("×").append(sc.h).append(" пикселей\n");
+        if (sc.keyboardUp) u.append("Состояние ввода: клавиатура открыта, поле ввода в фокусе. Можно использовать type без element.\n");
         if (sc.b64 == null) {
-            u.append(Prefs.sendShot(ctx) ? "本轮没有截图：" + sc.shotNote + "\n" : "本轮不发送截图，请只依据元素列表操作。\n");
+            u.append(Prefs.sendShot(ctx) ? "В этом цикле нет снимка: " + sc.shotNote + "\n" : "Снимок не отправляется. Действуй только по списку элементов.\n");
         }
         String taskTips = AppTips.forTask(task);
         if (taskTips.length() > 0) u.append("\n【Навыки для этой задачи】\n").append(taskTips).append('\n');
@@ -803,9 +803,9 @@ public class Agent implements Runnable {
         String tips = AppTips.forPackage(sc.pkg);
         if (tips.length() > 0) u.append("\n【Опыт для текущего приложения】\n").append(tips).append('\n');
         String userTips = Prefs.userTips(ctx);
-        if (userTips.length() > 0) u.append("\n【用户提供的经验】\n").append(userTips).append('\n');
-        u.append("\n【屏幕元素】\n").append(sc.elements).append('\n');
-        u.append("请输出下一步的 JSON（能确定后续界面时可以连续给出多个动作）。");
+        if (userTips.length() > 0) u.append("\n【Подсказки пользователя】\n").append(userTips).append('\n');
+        u.append("\n【Элементы экрана】\n").append(sc.elements).append('\n');
+        u.append("Верни JSON со следующим действием. Если следующие экраны предсказуемы, можно объединить несколько действий.");
 
         JSONObject user = new JSONObject().put("role", "user");
         if (sc.b64 != null) {
