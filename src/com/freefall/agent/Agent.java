@@ -156,7 +156,7 @@ public class Agent implements Runnable {
             a.continuation = true;
             a.notes.addAll(prev.notes);
             a.notes.add("Предыдущая задача была прервана из-за лимита шагов. Пользователь попросил продолжить. Сначала проверь текущий экран, затем продолжай по истории действий.");
-            for (String h : prev.history) a.history.add("（上次）" + h);
+            for (String h : prev.history) a.history.add("(предыдущий запуск) " + h);
             a.commitCount.putAll(prev.commitCount);
             a.commitSucceeded = prev.commitSucceeded;
             a.lastCommit = prev.lastCommit;
@@ -198,7 +198,7 @@ public class Agent implements Runnable {
     /** Pause, ask the user, return the reply (null if stopped). */
     String askUser(AgentService s, String q) throws InterruptedException {
         routeOk = false; // never replay a route that needed a human decision
-        Bus.post(Bus.ANSWER, "❓ " + q + "\n（在下方输入框回复）");
+        Bus.post(Bus.ANSWER, "❓ " + q + "\n(Ответь в поле ввода ниже.)");
         speakResult(s, q);
         s.overlayAsk(q);
         synchronized (lock) {
