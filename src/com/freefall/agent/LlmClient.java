@@ -30,6 +30,9 @@ public class LlmClient {
         body.put("model", model);
         body.put("messages", messages);
         body.put("stream", false);
+        // GPT-6.2 Astra supports low reasoning effort for faster routine agent decisions.
+        boolean lowEffort = model.toLowerCase(java.util.Locale.ROOT).startsWith("gpt-6.2-astra");
+        if (lowEffort) body.put("reasoning_effort", "low");
         byte[] payload = body.toString().getBytes("UTF-8");
 
         String key = Prefs.apiKey(c).trim();
@@ -67,6 +70,14 @@ public class LlmClient {
             if (code >= 400) {
                 String detail = errorText(resp);
                 if (detail.length() == 0) detail = "Сервис не вернул описание ошибки.";
+                String lower = detail.toLowerCase(java.util.Locale.ROOT);
+                if (lowEffort && (lower.contains("reasoning_effort") || lower.contains("unsupported parameter")
+                        || lower.contains("unknown parameter"))) {
+                    con.disconnect();
+                    con = null;
+                    // Some OpenAI-compatible gateways do not forward this optional parameter.
+                    return chatWithoutReasoningHint(c, messages);
+                }
                 throw new HttpError(code, "HTTP " + code + ": " + Ui.cut(detail, 350));
             }
             if (resp.trim().length() == 0) throw new IOException("API вернул пустой ответ. Проверьте адрес и модель.");
@@ -112,6 +123,57 @@ public class LlmClient {
                         + (finish.length() > 0 ? " (finish_reason: " + finish + ")" : "")
                         + ". Проверьте, поддерживает ли модель Chat Completions.");
             }
+            return answer;
+        } finally {
+            if (con != null) con.disconnect();
+        }
+    }
+
+
+    private static String chatWithoutReasoningHint(Context c, JSONArray messages) throws Exception {
+        String base = Prefs.baseUrl(c).trim();
+        while (base.endsWith("/")) base = base.substring(0, base.length() - 1);
+        String model = Prefs.model(c).trim();
+        String url = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
+        JSONObject body = new JSONObject();
+        body.put("model", model);
+        body.put("messages", messages);
+        body.put("stream", false);
+        byte[] payload = body.toString().getBytes("UTF-8");
+        String key = Prefs.apiKey(c).trim();
+        HttpURLConnection con = null;
+        try {
+            con = (HttpURLConnection) new URL(url).openConnection();
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(150000);
+            con.setRequestMethod("POST");
+            con.setDoOutput(true);
+            con.setUseCaches(false);
+            con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            con.setRequestProperty("Accept", "application/json");
+            con.setRequestProperty("User-Agent", "FreeFall-Android");
+            con.setRequestProperty("Authorization", "Bearer " + key);
+            con.setFixedLengthStreamingMode(payload.length);
+            OutputStream os = con.getOutputStream();
+            try { os.write(payload); os.flush(); } finally { os.close(); }
+            int code = con.getResponseCode();
+            InputStream is = code >= 400 ? con.getErrorStream() : con.getInputStream();
+            String resp = is == null ? "" : read(is);
+            if (code >= 400) {
+                String detail = errorText(resp);
+                throw new HttpError(code, "HTTP " + code + ": " + Ui.cut(detail, 350));
+            }
+            JSONObject result = new JSONObject(resp);
+            JSONObject usage = result.optJSONObject("usage");
+            if (usage != null) Balance.addUsage(c, usage.optLong("prompt_tokens", 0), usage.optLong("completion_tokens", 0));
+            JSONArray choices = result.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) throw new IOException("API не вернул choices.");
+            JSONObject choice = choices.optJSONObject(0);
+            JSONObject msg = choice == null ? null : choice.optJSONObject("message");
+            String answer = msg == null ? "" : readContent(msg.opt("content"));
+            if (answer.length() == 0 && msg != null) answer = msg.optString("refusal", "").trim();
+            if (answer.length() == 0 && choice != null) answer = choice.optString("text", "").trim();
+            if (answer.length() == 0) throw new IOException("Модель вернула пустой ответ.");
             return answer;
         } finally {
             if (con != null) con.disconnect();
