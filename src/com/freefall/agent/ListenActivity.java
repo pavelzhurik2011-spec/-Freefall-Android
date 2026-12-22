@@ -120,6 +120,6 @@ public class ListenActivity extends Activity {
                 return;
             }
         }
-        Agent.submit(getApplicationContext(), text);
+        Agent.submitVoice(getApplicationContext(), text);
     }
 }
