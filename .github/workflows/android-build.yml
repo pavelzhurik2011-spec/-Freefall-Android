@@ -1,4 +1,5 @@
 name: Build Russian FreeFall APK
+# Rebuild after Russian app-launch and localization fixes
 on:
   push:
     branches: [main]
