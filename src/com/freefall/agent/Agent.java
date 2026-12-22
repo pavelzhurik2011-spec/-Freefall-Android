@@ -112,6 +112,7 @@ public class Agent implements Runnable {
     final JSONArray route = new JSONArray();
     boolean routeOk = true;
     boolean continuation;
+    volatile boolean voiceReply;
 
     Agent(Context c, String task) {
         this.ctx = c.getApplicationContext();
@@ -131,8 +132,18 @@ public class Agent implements Runnable {
 
     /** Start a task, or if one is running, feed the text to it as a reply / extra instruction. */
     public static void submit(Context c, String text) {
+        submitInternal(c, text, false);
+    }
+
+    /** Submit a command recognized by voice and always speak the result aloud. */
+    public static void submitVoice(Context c, String text) {
+        submitInternal(c, text, true);
+    }
+
+    private static void submitInternal(Context c, String text, boolean voice) {
         Agent a = current;
         if (a != null) {
+            if (voice) a.voiceReply = true;
             a.addNote(text);
             return;
         }
@@ -153,6 +164,7 @@ public class Agent implements Runnable {
         } else {
             a = new Agent(c, text);
         }
+        a.voiceReply = voice;
         lastIncomplete = null;
         current = a;
         Bus.state();
@@ -187,7 +199,7 @@ public class Agent implements Runnable {
     String askUser(AgentService s, String q) throws InterruptedException {
         routeOk = false; // never replay a route that needed a human decision
         Bus.post(Bus.ANSWER, "❓ " + q + "\n（在下方输入框回复）");
-        s.speak(q);
+        speakResult(s, q);
         s.overlayAsk(q);
         synchronized (lock) {
             pendingQuestion = q;
@@ -354,7 +366,7 @@ public class Agent implements Runnable {
                 if (act.equals("done") || act.equals("finish") || act.equals("answer")) {
                     String ans = a.optString("answer", a.optString("text", a.optString("summary", "完成")));
                     Bus.post(Bus.ANSWER, ans);
-                    s.speak(ans);
+                    speakResult(s, ans);
                     s.overlayStatus("✓ " + Ui.cut(ans, 40));
                     outcome = "完成：" + ans;
                     finished = true;
@@ -798,16 +810,22 @@ public class Agent implements Runnable {
         return msgs;
     }
 
+    void speakResult(AgentService service, String text) {
+        if (service == null || text == null || text.length() == 0) return;
+        if (voiceReply) service.speakAlways(text);
+        else service.speak(text);
+    }
+
     void finishDirect(String result) {
         outcome = result;
         if (result != null && (result.startsWith("Открыты") || result.startsWith("Открыто"))) {
             Bus.post(Bus.ANSWER, result);
             AgentService.instance.overlayStatus("✓ " + Ui.cut(result, 36));
-            AgentService.instance.speak(result);
+            speakResult(AgentService.instance, result);
         } else {
             Bus.post(Bus.ERROR, result == null ? "Не удалось выполнить команду" : result);
             AgentService.instance.overlayStatus("Не удалось выполнить команду");
-            AgentService.instance.speak(result == null ? "Не удалось выполнить команду" : result);
+            speakResult(AgentService.instance, result == null ? "Не удалось выполнить команду" : result);
         }
         finished = true;
     }
